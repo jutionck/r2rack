@@ -10,6 +10,7 @@ const REMOTE = new Set([
   "head_object",
   "preview_text",
   "plan_upload",
+  "plan_copy",
 ]);
 
 async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
@@ -94,7 +95,7 @@ export interface TextPreview {
   truncated: boolean;
 }
 
-export type TransferMode = "file" | "folder" | "zip" | "upload";
+export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move";
 export type TransferStatus = "queued" | "listing" | "running" | "done" | "error" | "canceled";
 
 export interface Job {
@@ -118,6 +119,29 @@ export interface Job {
   failures: string[];
   createdAt: number;
   finishedAt: number | null;
+  /** Where an upload, copy or move writes to. */
+  target: Target | null;
+}
+
+export interface Target {
+  accountId: string;
+  accountName: string;
+  bucket: string;
+  prefix: string;
+}
+
+export interface CopyRequest {
+  mode: "copy" | "move";
+  srcAccountId: string;
+  srcBucket: string;
+  /** Stripped from source keys; the rest goes under dstPrefix. */
+  basePrefix: string;
+  /** Object keys, or prefixes ending in "/", under basePrefix. */
+  selections: string[];
+  dstAccountId: string;
+  dstBucket: string;
+  dstPrefix: string;
+  label: string;
 }
 
 /** Files picked or dropped for upload; the paths stay in Rust. */
@@ -127,7 +151,8 @@ export interface SourceSet {
   count: number;
 }
 
-export interface UploadPlan {
+/** What an upload, copy or move will do; shown before it starts. */
+export interface PlanSummary {
   id: string;
   files: number;
   bytes: number;
@@ -206,9 +231,11 @@ export const api = {
   /** Native file or folder dialog in Rust; returns a token, not paths. */
   pickUploadSources: (folder: boolean) => invoke<SourceSet | null>("pick_upload_sources", { folder }),
   planUpload: (token: string, accountId: string, bucket: string, prefix: string) =>
-    invoke<UploadPlan>("plan_upload", { token, accountId, bucket, prefix }),
-  startUpload: (planId: string, replace: boolean) => invoke<Job>("start_upload", { planId, replace }),
-  discardUpload: (planId: string) => invoke<void>("discard_upload", { planId }),
+    invoke<PlanSummary>("plan_upload", { token, accountId, bucket, prefix }),
+  planCopy: (req: CopyRequest) => invoke<PlanSummary>("plan_copy", { req }),
+  /** Starts a planned upload, copy or move; replace=false skips keys that already exist. */
+  startPlan: (planId: string, replace: boolean) => invoke<Job>("start_plan", { planId, replace }),
+  discardPlan: (planId: string) => invoke<void>("discard_plan", { planId }),
 };
 
 /** Tauri rejects with the serialized AppError (a string). */

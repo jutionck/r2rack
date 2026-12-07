@@ -25,22 +25,26 @@ function publish() {
   listeners.forEach((l) => l());
 }
 
-/** Called once when an upload job finishes; the Browser reloads the folder it went to. */
-const uploadListeners = new Set<(job: Job) => void>();
-export function onUploadFinished(cb: (job: Job) => void) {
-  uploadListeners.add(cb);
+/** Called once when an upload, copy or move finishes; the Browser reloads affected folders. */
+const writeListeners = new Set<(job: Job) => void>();
+export function onWriteFinished(cb: (job: Job) => void) {
+  writeListeners.add(cb);
   return () => {
-    uploadListeners.delete(cb);
+    writeListeners.delete(cb);
   };
 }
 
 export function upsertJob(job: Job) {
   const prevStatus = jobs.get(job.id)?.status;
-  if (job.mode === "upload" && isFinished(job) && prevStatus && !isFinished({ status: prevStatus })) {
-    // The cached listing of the target folder is stale now.
-    const prefix = job.dest.slice(job.bucket.length + 1);
-    listingCache.delete(listingKey({ accountId: job.accountId, bucket: job.bucket, prefix }));
-    uploadListeners.forEach((l) => l(job));
+  if (job.target && isFinished(job) && prevStatus && !isFinished({ status: prevStatus })) {
+    // Cached listings of the target folder (and, for a move, the source bucket) are stale.
+    const t = job.target;
+    listingCache.delete(listingKey({ accountId: t.accountId, bucket: t.bucket, prefix: t.prefix }));
+    if (job.mode === "move") {
+      const src = `${job.accountId}\u0000${job.bucket}\u0000`;
+      for (const k of listingCache.keys()) if (k.startsWith(src)) listingCache.delete(k);
+    }
+    writeListeners.forEach((l) => l(job));
   }
   if (job.status === "error" && prevStatus !== "error" && isNetworkError(`${job.error} ${job.failures.join(" ")}`)) {
     reportNetworkError();

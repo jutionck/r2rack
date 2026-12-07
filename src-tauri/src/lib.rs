@@ -59,8 +59,9 @@ pub fn run() {
             transfer::clear_transfers,
             transfer::pick_upload_sources,
             transfer::plan_upload,
-            transfer::start_upload,
-            transfer::discard_upload,
+            transfer::plan_copy,
+            transfer::start_plan,
+            transfer::discard_plan,
             net::check_network,
         ])
         .run(tauri::generate_context!())

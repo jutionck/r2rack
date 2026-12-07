@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronRight, File, FileArchive, FolderDown, FolderOpen, Upload, X } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, Copy, File, FileArchive, FolderDown, FolderOpen, Upload, X } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
-import { type TransferStatus } from "../lib/api";
+import { type TransferMode, type TransferStatus } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 import { cancelJob, clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
@@ -18,7 +18,8 @@ const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
   canceled: { label: "Canceled", dot: "bg-fg-3/50" },
 };
 
-const MODE_ICON = { file: File, folder: FolderDown, zip: FileArchive, upload: Upload };
+const MODE_ICON = { file: File, folder: FolderDown, zip: FileArchive, upload: Upload, copy: Copy, move: ArrowRightLeft };
+const RUNNING: Partial<Record<TransferMode, string>> = { upload: "Uploading", copy: "Copying", move: "Moving" };
 
 function formatEta(seconds: number) {
   if (!isFinite(seconds) || seconds <= 0) return "";
@@ -94,7 +95,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
             </p>
             <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-2">
               <span className={cx("h-1.5 w-1.5 rounded-full", st.dot)} aria-hidden />
-              {job.canceling ? "Canceling" : job.mode === "upload" && job.status === "running" ? "Uploading" : st.label}
+              {job.canceling ? "Canceling" : (job.status === "running" && RUNNING[job.mode]) || st.label}
             </span>
           </div>
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-3">
@@ -107,6 +108,9 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
               </>
             )}
             <span>→</span>
+            {job.target && job.target.accountId !== job.accountId && (
+              <span className="shrink-0">{job.target.accountName} ·</span>
+            )}
             <span className="truncate font-mono" title={job.dest}>
               {job.dest}
             </span>
@@ -123,7 +127,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                       ? `${count(job.filesTotal, "file")} found`
                       : `${n(processed)} / ${count(job.filesTotal, "file")}`),
                   job.filesSkipped > 0 &&
-                    `${n(job.filesSkipped)} skipped, ${job.mode === "upload" ? "already in the bucket" : "already up to date"}`,
+                    `${n(job.filesSkipped)} skipped, ${job.target ? "already at the destination" : "already up to date"}`,
                   job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
                   job.status === "running" && eta,
                 ]
@@ -176,7 +180,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
               {job.canceling ? "Canceling" : "Cancel"}
             </Button>
           )}
-          {job.mode !== "upload" && (job.status === "done" || (job.status === "error" && job.mode === "folder")) && (
+          {!job.target && (job.status === "done" || (job.status === "error" && job.mode === "folder")) && (
             <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => revealItemInDir(job.dest)}>
               Show
             </Button>

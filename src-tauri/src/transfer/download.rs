@@ -107,7 +107,7 @@ pub(super) async fn pause(ctx: &JobCtx, d: Duration) {
 
 /// Next body chunk. Gives up after `STALL` without data (so a dead connection can't
 /// hold a transfer slot forever) and returns at once when the job is canceled.
-async fn next_chunk(ctx: &JobCtx, body: &mut ByteStream) -> Result<Option<Bytes>, Fail> {
+pub(super) async fn next_chunk(ctx: &JobCtx, body: &mut ByteStream) -> Result<Option<Bytes>, Fail> {
     let mut idle = Duration::ZERO;
     loop {
         if ctx.canceled() {
@@ -125,7 +125,7 @@ async fn next_chunk(ctx: &JobCtx, body: &mut ByteStream) -> Result<Option<Bytes>
     }
 }
 
-fn millis(dt: &aws_sdk_s3::primitives::DateTime) -> i64 {
+pub(super) fn millis(dt: &aws_sdk_s3::primitives::DateTime) -> i64 {
     dt.secs() * 1000 + i64::from(dt.subsec_nanos() / 1_000_000)
 }
 
@@ -149,7 +149,7 @@ pub async fn run(
         Mode::File => run_file(ctx, client, file_slots, &req.bucket, &entries[0], dest).await,
         Mode::Folder => run_folder(ctx, client, file_slots, &req.bucket, entries, dest).await,
         Mode::Zip => run_zip(ctx, client, file_slots, &req.bucket, entries, dest).await,
-        Mode::Upload => Err(AppError::Invalid("Not a download".into())),
+        Mode::Upload | Mode::Copy | Mode::Move => Err(AppError::Invalid("Not a download".into())),
     }
 }
 
@@ -527,11 +527,6 @@ fn zip_date(ms: i64) -> ZipDateTime {
 }
 
 #[cfg(test)]
-pub(super) mod tests_support {
-    pub(crate) use super::tests::test_ctx as ctx;
-}
-
-#[cfg(test)]
 pub(super) mod tests {
     use super::*;
 
@@ -613,6 +608,7 @@ pub(super) mod tests {
             failures: Vec::new(),
             created_at: 0,
             finished_at: None,
+            target: None,
         };
         Arc::new(JobCtx {
             id: "t".into(),

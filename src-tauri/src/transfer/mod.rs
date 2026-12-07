@@ -1,8 +1,11 @@
 //! Global transfer queue. Jobs run in the background on the Tauri (tokio) runtime;
 //! progress is pushed to the frontend as `transfer-update` events.
 
+pub mod copy;
 pub mod download;
 pub mod paths;
+#[cfg(test)]
+mod testkit;
 pub mod upload;
 
 use std::collections::HashSet;
@@ -40,6 +43,8 @@ pub enum Mode {
     Folder,
     Zip,
     Upload,
+    Copy,
+    Move,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -82,6 +87,17 @@ pub struct Job {
     pub failures: Vec<String>,
     pub created_at: i64,
     pub finished_at: Option<i64>,
+    /// Where an upload, copy or move writes to.
+    pub target: Option<Target>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    pub account_id: String,
+    pub account_name: String,
+    pub bucket: String,
+    pub prefix: String,
 }
 
 /// Shared, mutable state of one job.
@@ -126,15 +142,26 @@ struct Sources {
     paths: Vec<PathBuf>,
 }
 
-/// A checked upload waiting for the user to decide about existing objects.
+/// A checked upload or copy waiting for the user to decide about existing objects.
 struct Plan {
     id: String,
-    account_id: String,
-    bucket: String,
-    prefix: String,
     label: String,
-    entries: Vec<upload::UpEntry>,
+    /// Destination keys that already exist.
     existing: HashSet<String>,
+    work: Work,
+}
+
+enum Work {
+    Upload {
+        account_id: String,
+        bucket: String,
+        prefix: String,
+        entries: Vec<upload::UpEntry>,
+    },
+    Copy {
+        req: CopyRequest,
+        entries: Vec<copy::CopyEntry>,
+    },
 }
 
 pub struct Transfers {
@@ -261,7 +288,7 @@ pub async fn enqueue_download(
     transfers: State<'_, Transfers>,
     req: DownloadRequest,
 ) -> AppResult<Job> {
-    if req.mode == Mode::Upload {
+    if !matches!(req.mode, Mode::File | Mode::Folder | Mode::Zip) {
         return Err(AppError::Invalid("Not a download".into()));
     }
     if req.selections.is_empty() {
@@ -313,6 +340,7 @@ fn new_job(mode: Mode, label: String, acc: &crate::accounts::Account, bucket: St
         failures: Vec::new(),
         created_at: now_ms(),
         finished_at: None,
+        target: None,
     }
 }
 
@@ -403,10 +431,10 @@ pub async fn pick_upload_sources(
     Ok(Some(transfers.add_sources(paths)))
 }
 
-/// What an upload will do, shown before it starts.
+/// What an upload or copy will do, shown before it starts.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UploadPlan {
+pub struct PlanSummary {
     pub id: String,
     pub files: usize,
     pub bytes: u64,
@@ -414,9 +442,54 @@ pub struct UploadPlan {
     pub existing: Vec<String>,
     pub existing_count: usize,
     pub existing_bytes: u64,
-    /// Local items that can't be uploaded, with the reason; first few only.
+    /// Items that can't be transferred, with the reason; first few only.
     pub rejected: Vec<String>,
     pub rejected_count: usize,
+}
+
+fn store_plan(transfers: &Transfers, plan: Plan) {
+    let mut plans = transfers.plans.lock().unwrap();
+    if plans.len() >= MAX_PENDING {
+        plans.remove(0);
+    }
+    plans.push(plan);
+}
+
+/// Summary of `items` (key, size) against the existing destination keys.
+fn summarize<'a>(
+    items: impl Iterator<Item = (&'a str, u64)>,
+    existing: &HashSet<String>,
+    prefix: &str,
+    rejected: &[String],
+) -> PlanSummary {
+    let (mut files, mut bytes) = (0, 0);
+    let mut listed: Vec<(&str, u64)> = Vec::new();
+    for (key, size) in items {
+        files += 1;
+        bytes += size;
+        if existing.contains(key) {
+            listed.push((key, size));
+        }
+    }
+    listed.sort();
+    PlanSummary {
+        id: uuid::Uuid::new_v4().to_string(),
+        files,
+        bytes,
+        existing: listed.iter().take(MAX_LISTED).map(|(k, _)| k[prefix.len()..].to_string()).collect(),
+        existing_count: listed.len(),
+        existing_bytes: listed.iter().map(|(_, s)| s).sum(),
+        rejected: rejected.iter().take(MAX_LISTED).cloned().collect(),
+        rejected_count: rejected.len(),
+    }
+}
+
+fn valid_folder(prefix: &str) -> AppResult<()> {
+    if prefix.is_empty() || prefix.ends_with('/') {
+        Ok(())
+    } else {
+        Err(AppError::Invalid("The target must be a folder".into()))
+    }
 }
 
 /// Expand the sources into files and check which keys already exist in the bucket.
@@ -428,10 +501,8 @@ pub async fn plan_upload(
     account_id: String,
     bucket: String,
     prefix: String,
-) -> AppResult<UploadPlan> {
-    if !(prefix.is_empty() || prefix.ends_with('/')) {
-        return Err(AppError::Invalid("The upload target must be a folder".into()));
-    }
+) -> AppResult<PlanSummary> {
+    valid_folder(&prefix)?;
     let paths = {
         let mut sources = transfers.sources.lock().unwrap();
         let i = sources
@@ -450,38 +521,86 @@ pub async fn plan_upload(
         .await
         .map_err(|e| AppError::Other(e.to_string()))?;
     let existing = upload::existing(&client, &bucket, &scan).await?;
-
-    let mut listed: Vec<&upload::UpEntry> = scan.entries.iter().filter(|e| existing.contains(&e.key)).collect();
-    listed.sort_by(|a, b| a.key.cmp(&b.key));
-    let plan = UploadPlan {
-        id: uuid::Uuid::new_v4().to_string(),
-        files: scan.entries.len(),
-        bytes: scan.entries.iter().map(|e| e.size).sum(),
-        existing: listed.iter().take(MAX_LISTED).map(|e| e.key[prefix.len()..].to_string()).collect(),
-        existing_count: listed.len(),
-        existing_bytes: listed.iter().map(|e| e.size).sum(),
-        rejected: scan.rejected.iter().take(MAX_LISTED).cloned().collect(),
-        rejected_count: scan.rejected.len(),
-    };
-    let mut plans = transfers.plans.lock().unwrap();
-    if plans.len() >= MAX_PENDING {
-        plans.remove(0);
-    }
-    plans.push(Plan {
-        id: plan.id.clone(),
-        account_id,
-        bucket,
-        prefix,
-        label,
-        entries: scan.entries,
-        existing,
-    });
-    Ok(plan)
+    let summary = summarize(scan.entries.iter().map(|e| (e.key.as_str(), e.size)), &existing, &prefix, &scan.rejected);
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label,
+            existing,
+            work: Work::Upload {
+                account_id,
+                bucket,
+                prefix,
+                entries: scan.entries,
+            },
+        },
+    );
+    Ok(summary)
 }
 
-/// Start a checked upload. With `replace` false, objects that already exist are skipped.
+/// Copy or move objects, possibly to another account.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyRequest {
+    pub mode: Mode,
+    pub src_account_id: String,
+    pub src_bucket: String,
+    /// Stripped from source keys; the rest is appended to `dst_prefix`.
+    pub base_prefix: String,
+    /// Object keys, or prefixes ending in '/', under `base_prefix`.
+    pub selections: Vec<String>,
+    pub dst_account_id: String,
+    pub dst_bucket: String,
+    pub dst_prefix: String,
+    pub label: String,
+}
+
+/// List what a copy or move would transfer and which destination keys already exist.
 #[tauri::command]
-pub async fn start_upload(
+pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: CopyRequest) -> AppResult<PlanSummary> {
+    if !matches!(req.mode, Mode::Copy | Mode::Move) {
+        return Err(AppError::Invalid("Not a copy".into()));
+    }
+    if req.selections.is_empty() {
+        return Err(AppError::Invalid("Nothing selected".into()));
+    }
+    valid_folder(&req.base_prefix)?;
+    valid_folder(&req.dst_prefix)?;
+    let same_bucket = req.src_account_id == req.dst_account_id && req.src_bucket == req.dst_bucket;
+    copy::check_target(same_bucket, &req.base_prefix, &req.selections, &req.dst_prefix)?;
+
+    let (_, src) = account_client(app.clone(), req.src_account_id.clone()).await?;
+    let (_, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
+    let listing = copy::enumerate(&src, &req.src_bucket, &req.base_prefix, &req.selections, &req.dst_prefix).await?;
+    let wanted: HashSet<&str> = listing.entries.iter().map(|e| e.dst_key.as_str()).collect();
+    let existing =
+        upload::existing_keys(&dst, &req.dst_bucket, &wanted, &listing.folder_prefixes, &listing.file_keys).await?;
+    let summary = summarize(
+        listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)),
+        &existing,
+        &req.dst_prefix,
+        &listing.rejected,
+    );
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label: req.label.clone(),
+            existing,
+            work: Work::Copy {
+                req,
+                entries: listing.entries,
+            },
+        },
+    );
+    Ok(summary)
+}
+
+/// Start a checked upload, copy or move. With `replace` false, keys that already exist
+/// at the destination are skipped (for a move, their originals stay where they are).
+#[tauri::command]
+pub async fn start_plan(
     app: AppHandle,
     transfers: State<'_, Transfers>,
     plan_id: String,
@@ -492,44 +611,90 @@ pub async fn start_upload(
         let i = plans
             .iter()
             .position(|p| p.id == plan_id)
-            .ok_or_else(|| AppError::Invalid("Choose the files again".into()))?;
+            .ok_or_else(|| AppError::Invalid("Choose the items again".into()))?;
         plans.remove(i)
     };
-    let (acc, client) = account_client(app.clone(), plan.account_id.clone()).await?;
-    let total = plan.entries.len() as u64;
-    let entries: Vec<upload::UpEntry> = plan
-        .entries
-        .into_iter()
-        .filter(|e| replace || !plan.existing.contains(&e.key))
-        .collect();
-    if entries.is_empty() {
-        return Err(AppError::Invalid("Nothing to upload".into()));
-    }
-
-    let mut job = new_job(Mode::Upload, plan.label, &acc, plan.bucket.clone(), format!("{}/{}", plan.bucket, plan.prefix));
-    job.files_total = total;
-    job.files_skipped = total - entries.len() as u64;
-    job.bytes_total = entries.iter().map(|e| e.size).sum();
-    let ctx = register(&transfers, &job);
-
+    let keep = |key: &str| replace || !plan.existing.contains(key);
     let job_slots = transfers.job_slots.clone();
     let file_slots = transfers.file_slots.clone();
     let part_slots = transfers.part_slots.clone();
-    tauri::async_runtime::spawn(async move {
-        let _slot = job_slots.acquire_owned().await;
-        if ctx.canceled() {
-            return;
+
+    match plan.work {
+        Work::Upload {
+            account_id,
+            bucket,
+            prefix,
+            entries,
+        } => {
+            let (acc, client) = account_client(app.clone(), account_id).await?;
+            let total = entries.len() as u64;
+            let entries: Vec<upload::UpEntry> = entries.into_iter().filter(|e| keep(&e.key)).collect();
+            if entries.is_empty() {
+                return Err(AppError::Invalid("Nothing to upload".into()));
+            }
+            let mut job = new_job(Mode::Upload, plan.label, &acc, bucket.clone(), format!("{bucket}/{prefix}"));
+            job.files_total = total;
+            job.files_skipped = total - entries.len() as u64;
+            job.bytes_total = entries.iter().map(|e| e.size).sum();
+            job.target = Some(Target {
+                account_id: acc.id.clone(),
+                account_name: acc.name.clone(),
+                bucket: bucket.clone(),
+                prefix,
+            });
+            let ctx = register(&transfers, &job);
+            tauri::async_runtime::spawn(async move {
+                let _slot = job_slots.acquire_owned().await;
+                if ctx.canceled() {
+                    return;
+                }
+                ctx.update(|j| j.status = Status::Running);
+                upload::run(&ctx, &client, file_slots, part_slots, &bucket, entries).await;
+                finish(&ctx, Ok(()), "upload");
+            });
+            Ok(job)
         }
-        ctx.update(|j| j.status = Status::Running);
-        upload::run(&ctx, &client, file_slots, part_slots, &plan.bucket, entries).await;
-        finish(&ctx, Ok(()), "upload");
-    });
-    Ok(job)
+        Work::Copy { req, entries } => {
+            let (src_acc, src) = account_client(app.clone(), req.src_account_id.clone()).await?;
+            let (dst_acc, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
+            let total = entries.len() as u64;
+            let entries: Vec<copy::CopyEntry> = entries.into_iter().filter(|e| keep(&e.dst_key)).collect();
+            if entries.is_empty() {
+                return Err(AppError::Invalid("Nothing to copy".into()));
+            }
+            let dest = format!("{}/{}", req.dst_bucket, req.dst_prefix);
+            let mut job = new_job(req.mode, plan.label, &src_acc, req.src_bucket.clone(), dest);
+            job.files_total = total;
+            job.files_skipped = total - entries.len() as u64;
+            job.bytes_total = entries.iter().map(|e| e.size).sum();
+            job.target = Some(Target {
+                account_id: dst_acc.id.clone(),
+                account_name: dst_acc.name.clone(),
+                bucket: req.dst_bucket.clone(),
+                prefix: req.dst_prefix.clone(),
+            });
+            let ctx = register(&transfers, &job);
+            let same_account = src_acc.id == dst_acc.id;
+            let src = Arc::new(copy::Side { client: src, bucket: req.src_bucket });
+            let dst = Arc::new(copy::Side { client: dst, bucket: req.dst_bucket });
+            let (mode, verb) = (req.mode, if req.mode == Mode::Move { "move" } else { "copy" });
+            tauri::async_runtime::spawn(async move {
+                let _slot = job_slots.acquire_owned().await;
+                if ctx.canceled() {
+                    return;
+                }
+                ctx.update(|j| j.status = Status::Running);
+                copy::run(&ctx, src, dst, same_account, mode == Mode::Move, file_slots, part_slots, entries).await;
+                finish(&ctx, Ok(()), verb);
+            });
+            Ok(job)
+        }
+    }
 }
 
 /// Drop a plan the user canceled in the confirmation dialog.
 #[tauri::command]
-pub fn discard_upload(transfers: State<'_, Transfers>, plan_id: String) {
+pub fn discard_plan(transfers: State<'_, Transfers>, plan_id: String) {
     transfers.plans.lock().unwrap().retain(|p| p.id != plan_id);
 }
 

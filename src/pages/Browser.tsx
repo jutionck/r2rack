@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  ArrowRightLeft,
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Copy,
   Database,
   Download,
   File,
@@ -20,13 +22,14 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import PageHeader from "../components/PageHeader";
 import FileDetail from "../components/FileDetail";
-import UploadConfirm from "../components/UploadConfirm";
+import ConflictConfirm, { type WriteVerb } from "../components/ConflictConfirm";
+import DestinationPicker from "../components/DestinationPicker";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
-import { api, errorMessage, type Account, type BucketList, type SourceSet, type UploadPlan } from "../lib/api";
+import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
 import { downloadBulk, type BulkDownload } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
-import { onUploadFinished, upsertJob } from "../lib/transfers";
+import { onWriteFinished, upsertJob } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
 function useMediaQuery(query: string) {
@@ -86,7 +89,13 @@ export default function Browser() {
           <AccountTree accounts={accounts} location={location} onSelect={navigate} />
           <div className="flex min-w-0 flex-1 bg-surface">
             {location && account ? (
-              <ObjectView key={listingKey(location)} account={account} location={location} onNavigate={navigate} />
+              <ObjectView
+                key={listingKey(location)}
+                account={account}
+                accounts={accounts}
+                location={location}
+                onNavigate={navigate}
+              />
             ) : (
               <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
                 Select a bucket on the left
@@ -233,10 +242,12 @@ type Row =
 
 function ObjectView({
   account,
+  accounts,
   location,
   onNavigate,
 }: {
   account: Account;
+  accounts: Account[];
   location: Location;
   onNavigate: (l: Location) => void;
 }) {
@@ -384,13 +395,16 @@ function ObjectView({
 
   // --- Upload -------------------------------------------------------------
   const [checking, setChecking] = useState(false);
-  const [confirm, setConfirm] = useState<UploadPlan | null>(null);
+  /** A checked plan with conflicts, waiting for Replace / Skip / Cancel. */
+  const [confirm, setConfirm] = useState<{ plan: PlanSummary; verb: WriteVerb; target: string } | null>(null);
+  const [picking, setPicking] = useState<"copy" | "move" | null>(null);
+  const [planning, setPlanning] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const target = `${location.bucket}/${location.prefix}`;
 
-  async function launch(plan: UploadPlan, replace: boolean) {
-    const job = await api.startUpload(plan.id, replace);
+  async function launch(plan: PlanSummary, replace: boolean) {
+    const job = await api.startPlan(plan.id, replace);
     upsertJob(job);
     const rejected = plan.rejectedCount > 0 ? `. ${count(plan.rejectedCount, "item")} can't be uploaded` : "";
     setNotice({ ok: true, text: `Added to queue: ${job.label}${rejected}` });
@@ -405,7 +419,7 @@ function ObjectView({
       if (plan.files === 0) {
         setNotice({ ok: false, text: plan.rejected[0] ?? "Nothing to upload, the folder is empty" });
       } else if (plan.existingCount > 0) {
-        setConfirm(plan);
+        setConfirm({ plan, verb: "upload", target });
       } else {
         await launch(plan, false);
       }
@@ -419,13 +433,14 @@ function ObjectView({
   async function decide(choice: "replace" | "skip" | "cancel") {
     if (!confirm) return;
     if (choice === "cancel") {
-      api.discardUpload(confirm.id).catch(() => {});
+      api.discardPlan(confirm.plan.id).catch(() => {});
       setConfirm(null);
       return;
     }
     setConfirmBusy(true);
     try {
-      await launch(confirm, choice === "replace");
+      await launch(confirm.plan, choice === "replace");
+      if (confirm.verb !== "upload") setChecked(new Set());
     } catch (e) {
       setNotice({ ok: false, text: errorMessage(e) });
     } finally {
@@ -458,14 +473,53 @@ function ObjectView({
     };
   }, []);
 
-  // Reload this folder once an upload into it finishes (one List operation).
+  // Reload this folder once an upload, copy or move changes it (one List operation).
   useEffect(
     () =>
-      onUploadFinished((job) => {
-        if (job.accountId === location.accountId && job.dest === target) fetchFirst();
+      onWriteFinished((job) => {
+        const t = job.target;
+        const intoHere = t && t.accountId === location.accountId && t.bucket === location.bucket && t.prefix === location.prefix;
+        const movedFromHere = job.mode === "move" && job.accountId === location.accountId && job.bucket === location.bucket;
+        if (intoHere || movedFromHere) fetchFirst();
       }),
-    [location.accountId, target, fetchFirst],
+    [location.accountId, location.bucket, location.prefix, fetchFirst],
   );
+
+  // --- Copy and move ------------------------------------------------------
+  async function planCopy(mode: "copy" | "move", dest: Location) {
+    setPlanning(true);
+    setNotice(null);
+    const selections = [...checked];
+    const single = selections.length === 1 ? selections[0].slice(location.prefix.length).replace(/\/$/, "") : null;
+    try {
+      const plan = await api.planCopy({
+        mode,
+        srcAccountId: location.accountId,
+        srcBucket: location.bucket,
+        basePrefix: location.prefix,
+        selections,
+        dstAccountId: dest.accountId,
+        dstBucket: dest.bucket,
+        dstPrefix: dest.prefix,
+        label: single ?? `${count(selections.length, "item")} from ${location.bucket}/${location.prefix}`,
+      });
+      setPicking(null);
+      const destText = `${dest.bucket}/${dest.prefix}`;
+      if (plan.files === 0) {
+        setNotice({ ok: false, text: plan.rejected[0] ?? "Nothing to copy, the selected folders are empty" });
+      } else if (plan.existingCount > 0) {
+        setConfirm({ plan, verb: mode, target: destText });
+      } else {
+        await launch(plan, false);
+        setChecked(new Set());
+      }
+    } catch (e) {
+      setPicking(null);
+      setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setPlanning(false);
+    }
+  }
 
   const wide = useMediaQuery("(min-width: 1280px)");
   useEffect(() => {
@@ -509,7 +563,7 @@ function ObjectView({
         {/* Toolbar */}
         {/* Toolbar: one row when wide; path on top and actions below when narrow. */}
         <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-line px-3 py-2">
-          <div className="flex min-w-0 flex-1 basis-full items-center @lg:basis-0">
+          <div className="flex min-w-0 flex-1 basis-full items-center @2xl:basis-0">
             <IconButton
               label="Up one folder"
               onClick={() => parentPrefix !== null && goPrefix(parentPrefix)}
@@ -550,17 +604,40 @@ function ObjectView({
               })}
             </nav>
           </div>
-          <div className="flex w-full items-center gap-1 @lg:w-auto">
-            <label className="relative min-w-0 flex-1 @lg:flex-none">
+          <div className="flex w-full items-center gap-1 @2xl:w-auto">
+            <label className="relative min-w-0 flex-1 @2xl:flex-none">
               <span className="sr-only">Filter by name</span>
               <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-3" />
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter"
-                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @lg:w-32 @3xl:w-44"
+                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
               />
             </label>
+            {checked.size > 0 && (
+              <ActionMenu
+                label="Copy or move"
+                compact
+                icon={<Copy size={16} />}
+                badge={checked.size}
+                busy={planning}
+                items={[
+                  {
+                    icon: <Copy size={16} />,
+                    title: "Copy to…",
+                    description: "To another folder, bucket or account",
+                    onClick: () => setPicking("copy"),
+                  },
+                  {
+                    icon: <ArrowRightLeft size={16} />,
+                    title: "Move to…",
+                    description: "Copies, then deletes the originals",
+                    onClick: () => setPicking("move"),
+                  },
+                ]}
+              />
+            )}
             <ActionMenu
               label="Upload"
               compact
@@ -583,6 +660,7 @@ function ObjectView({
             />
             <ActionMenu
               label={downloadLabel}
+              compact={checked.size > 0}
               icon={<Download size={16} />}
               badge={checked.size}
               busy={starting}
@@ -645,10 +723,22 @@ function ObjectView({
               </div>
             </div>
           )}
+          {picking && (
+            <DestinationPicker
+              mode={picking}
+              itemCount={checked.size}
+              source={location}
+              accounts={accounts}
+              busy={planning}
+              onPick={(dest) => planCopy(picking, dest)}
+              onCancel={() => setPicking(null)}
+            />
+          )}
           {confirm && (
-            <UploadConfirm
-              plan={confirm}
-              target={target}
+            <ConflictConfirm
+              plan={confirm.plan}
+              verb={confirm.verb}
+              target={confirm.target}
               busy={confirmBusy}
               onReplace={() => decide("replace")}
               onSkip={() => decide("skip")}
@@ -815,7 +905,9 @@ function ActionMenu({
       >
         {/* Narrow: icon (+ count). Wide: full label. */}
         <span className={compact ? "hidden @4xl:inline" : "hidden @2xl:inline"}>{label}</span>
-        {badge > 0 && <span className="font-mono text-xs tabular-nums @2xl:hidden">{badge}</span>}
+        {badge > 0 && (
+          <span className={cx("font-mono text-xs tabular-nums", compact ? "@4xl:hidden" : "@2xl:hidden")}>{badge}</span>
+        )}
         <ChevronDown size={14} className="text-fg-3" />
       </Button>
       {open && (

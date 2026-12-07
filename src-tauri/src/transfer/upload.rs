@@ -26,15 +26,15 @@ use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
 /// Files up to this size go up in one PUT; bigger files use parts of at least this size.
-pub const PART_SIZE: u64 = 8 << 20;
+pub(super) const PART_SIZE: u64 = 8 << 20;
 /// S3 allows 10,000 parts per upload; stay well below it.
-const MAX_PARTS: u64 = 9_000;
+pub(super) const MAX_PARTS: u64 = 9_000;
 /// Parts of one file in flight at once (the global part semaphore caps memory).
-const PARTS_PER_FILE: usize = 4;
+pub(super) const PARTS_PER_FILE: usize = 4;
 /// One request (a PUT or a part) may take this long before it is retried.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// Object keys are limited to 1,024 bytes.
-const MAX_KEY: usize = 1024;
+pub(super) const MAX_KEY: usize = 1024;
 /// OS clutter that is never uploaded.
 const IGNORED: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 /// HEAD requests in flight while checking which keys already exist.
@@ -135,9 +135,20 @@ pub fn scan(sources: &[PathBuf], prefix: &str) -> Scan {
 /// (one Class A operation per 1,000 objects); single files get a HEAD each (Class B).
 pub async fn existing(client: &Client, bucket: &str, scan: &Scan) -> AppResult<HashSet<String>> {
     let wanted: HashSet<&str> = scan.entries.iter().map(|e| e.key.as_str()).collect();
+    existing_keys(client, bucket, &wanted, &scan.folder_prefixes, &scan.file_keys).await
+}
+
+/// Which of `wanted` exist: `folder_prefixes` are listed, `file_keys` get a HEAD each.
+pub(super) async fn existing_keys(
+    client: &Client,
+    bucket: &str,
+    wanted: &HashSet<&str>,
+    folder_prefixes: &[String],
+    file_keys: &[String],
+) -> AppResult<HashSet<String>> {
     let mut found = HashSet::new();
 
-    for prefix in &scan.folder_prefixes {
+    for prefix in folder_prefixes {
         let mut token: Option<String> = None;
         loop {
             let page = client
@@ -162,7 +173,7 @@ pub async fn existing(client: &Client, bucket: &str, scan: &Scan) -> AppResult<H
 
     let slots = Arc::new(Semaphore::new(HEAD_CONCURRENCY));
     let mut set = JoinSet::new();
-    for key in scan.file_keys.iter().filter(|k| wanted.contains(k.as_str())) {
+    for key in file_keys.iter().filter(|k| wanted.contains(k.as_str())) {
         let (client, bucket, key, slots) = (client.clone(), bucket.to_string(), key.clone(), slots.clone());
         set.spawn(async move {
             let _permit = slots.acquire_owned().await;
@@ -213,7 +224,7 @@ pub async fn run(
 }
 
 /// Send one request; gives up when the job is canceled or the request hangs.
-async fn call<T, E, R>(ctx: &JobCtx, fut: impl Future<Output = Result<T, SdkError<E, R>>>) -> Result<T, Fail>
+pub(super) async fn call<T, E, R>(ctx: &JobCtx, fut: impl Future<Output = Result<T, SdkError<E, R>>>) -> Result<T, Fail>
 where
     E: ProvideErrorMetadata + std::error::Error + 'static,
     R: std::fmt::Debug,
@@ -226,7 +237,7 @@ where
     }
 }
 
-fn md5_b64(data: &[u8]) -> String {
+pub(super) fn md5_b64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(Md5::digest(data))
 }
 
@@ -243,7 +254,7 @@ async fn read_range(path: &Path, offset: u64, len: u64) -> Result<Bytes, Fail> {
 }
 
 /// Part size: `PART_SIZE`, grown in whole MiB when needed to stay under `MAX_PARTS`.
-fn part_size(size: u64) -> u64 {
+pub(super) fn part_size(size: u64) -> u64 {
     let mib = 1 << 20;
     PART_SIZE.max(size.div_ceil(MAX_PARTS).div_ceil(mib) * mib)
 }
@@ -408,120 +419,9 @@ async fn upload_parts(
 mod tests {
     use super::*;
 
-    use std::collections::{BTreeMap, HashMap};
-    use std::sync::Mutex;
-    use tokio::io::AsyncWriteExt;
-
-    #[derive(Default)]
-    struct FakeS3 {
-        objects: HashMap<String, Vec<u8>>,
-        uploads: HashMap<String, BTreeMap<i32, Vec<u8>>>,
-        bad_md5: usize,
-    }
-
-    /// Minimal S3 endpoint: PutObject, multipart create/part/complete/abort. Checks Content-MD5.
-    async fn fake_s3() -> (String, Arc<Mutex<FakeS3>>) {
-        let state = Arc::new(Mutex::new(FakeS3::default()));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        let st = state.clone();
-        tokio::spawn(async move {
-            while let Ok((mut sock, _)) = listener.accept().await {
-                let st = st.clone();
-                tokio::spawn(async move {
-                    let mut buf = Vec::new();
-                    loop {
-                        let head_end = loop {
-                            if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                                break i + 4;
-                            }
-                            let mut chunk = [0u8; 65536];
-                            let n = sock.read(&mut chunk).await.unwrap_or(0);
-                            if n == 0 {
-                                return;
-                            }
-                            buf.extend_from_slice(&chunk[..n]);
-                        };
-                        let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
-                        let mut lines = head.lines();
-                        let mut first = lines.next().unwrap().split(' ');
-                        let (method, target) = (first.next().unwrap().to_string(), first.next().unwrap().to_string());
-                        let headers: HashMap<String, String> = lines
-                            .filter_map(|l| l.split_once(':'))
-                            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
-                            .collect();
-                        let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
-                        while buf.len() < head_end + len {
-                            let mut chunk = [0u8; 65536];
-                            let n = sock.read(&mut chunk).await.unwrap_or(0);
-                            if n == 0 {
-                                return;
-                            }
-                            buf.extend_from_slice(&chunk[..n]);
-                        }
-                        let body: Vec<u8> = buf[head_end..head_end + len].to_vec();
-                        buf.drain(..head_end + len);
-
-                        let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
-                        let key = path.splitn(3, '/').nth(2).unwrap_or("").to_string();
-                        let q: HashMap<&str, &str> = query.split('&').filter_map(|p| p.split_once('=').or(Some((p, "")))).collect();
-                        let md5_ok = headers.get("content-md5").map(|m| *m == md5_b64(&body));
-                        let (status, extra, out) = {
-                        let mut s = st.lock().unwrap();
-                        match (method.as_str(), q.get("uploadId"), q.contains_key("uploads")) {
-                            ("PUT", None, _) | ("PUT", Some(_), _) if md5_ok != Some(true) => {
-                                s.bad_md5 += 1;
-                                ("400 Bad Request", String::new(), "<Error><Code>BadDigest</Code></Error>".to_string())
-                            }
-                            ("PUT", None, _) => {
-                                s.objects.insert(key, body);
-                                ("200 OK", "ETag: \"x\"\r\n".into(), String::new())
-                            }
-                            ("POST", None, true) => {
-                                let id = format!("up{}", s.uploads.len() + 1);
-                                s.uploads.insert(id.clone(), BTreeMap::new());
-                                ("200 OK", String::new(), format!("<InitiateMultipartUploadResult><Bucket>b</Bucket><Key>{key}</Key><UploadId>{id}</UploadId></InitiateMultipartUploadResult>"))
-                            }
-                            ("PUT", Some(id), _) => {
-                                let n: i32 = q["partNumber"].parse().unwrap();
-                                s.uploads.get_mut(*id).unwrap().insert(n, body);
-                                ("200 OK", format!("ETag: \"p{n}\"\r\n"), String::new())
-                            }
-                            ("POST", Some(id), _) => {
-                                let parts = s.uploads.remove(*id).unwrap();
-                                s.objects.insert(key.clone(), parts.into_values().flatten().collect());
-                                ("200 OK", String::new(), format!("<CompleteMultipartUploadResult><Key>{key}</Key><ETag>\"m-3\"</ETag></CompleteMultipartUploadResult>"))
-                            }
-                            ("DELETE", Some(id), _) => {
-                                s.uploads.remove(*id);
-                                ("204 No Content", String::new(), String::new())
-                            }
-                            _ => ("400 Bad Request", String::new(), String::new()),
-                        }
-                        };
-                        let resp = format!("HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\n\r\n{out}", out.len());
-                        if sock.write_all(resp.as_bytes()).await.is_err() {
-                            return;
-                        }
-                    }
-                });
-            }
-        });
-        (url, state)
-    }
-
     #[tokio::test]
     async fn uploads_small_and_multipart_files_intact() {
-        let (url, state) = fake_s3().await;
-        let conf = aws_sdk_s3::Config::builder()
-            .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
-            .region(aws_sdk_s3::config::Region::new("auto"))
-            .endpoint_url(url)
-            .credentials_provider(aws_credential_types::Credentials::new("k", "s", None, None, "t"))
-            .force_path_style(true)
-            .request_checksum_calculation(aws_sdk_s3::config::RequestChecksumCalculation::WhenRequired)
-            .build();
-        let client = Client::from_conf(conf);
+        let (client, state) = crate::transfer::testkit::fake_s3().await;
 
         let dir = std::env::temp_dir().join(format!("r2rack-up-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -530,7 +430,7 @@ mod tests {
         std::fs::write(dir.join("small.txt"), b"hello r2").unwrap();
         let s = scan(&[dir.join("big.bin"), dir.join("small.txt")], "in/");
 
-        let ctx = super::super::download::tests_support::ctx();
+        let ctx = crate::transfer::testkit::ctx();
         run(&ctx, &client, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), "b", s.entries).await;
         let job = ctx.snapshot();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -541,8 +441,8 @@ mod tests {
         let st = state.lock().unwrap();
         assert_eq!(st.bad_md5, 0);
         assert!(st.uploads.is_empty(), "multipart upload left open");
-        assert_eq!(st.objects.get("in/small.txt").map(Vec::as_slice), Some(&b"hello r2"[..]));
-        assert!(st.objects.get("in/big.bin") == Some(&big), "multipart object differs");
+        assert_eq!(st.objects.get("b/in/small.txt").map(Vec::as_slice), Some(&b"hello r2"[..]));
+        assert!(st.objects.get("b/in/big.bin") == Some(&big), "multipart object differs");
     }
 
     #[test]
