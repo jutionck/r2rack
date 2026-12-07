@@ -2,7 +2,7 @@
 
 An open-source desktop app for managing many Cloudflare R2 accounts with API tokens, without logging in to the Cloudflare dashboard. Built with Tauri, Rust and React; runs on macOS, Windows and Linux.
 
-> **Status: early development.** Browsing and downloading work. Upload, cross-account copy and the storage dashboard are planned. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
+> **Status: early development.** Browsing, downloading and uploading work. Cross-account copy and the storage dashboard are planned. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browser-dark.png">
@@ -34,12 +34,12 @@ Available now:
 - Browse buckets and folders across all accounts, with filtering and paginated listings
 - Preview images, video, audio, PDFs and text files
 - Download a single file, a whole folder (kept in sync: unchanged files are skipped), or many files as one ZIP
+- Upload files or whole folders with the Upload button or by dragging them onto the window. Large files go up in parts, and r2rack asks before replacing objects that already exist
 - A background transfer queue with progress, retries, resume for ZIP entries, and cancel
 - Light and dark themes
 
 Planned:
 
-- Upload with drag and drop (multipart for large files)
 - Copy and move between buckets and accounts
 - Storage usage per account
 
@@ -103,8 +103,8 @@ r2rack stores secrets through the Secret Service API, so it needs a running keyr
 
 Create a token in the Cloudflare dashboard under **R2 → Manage R2 API Tokens**.
 
-- **Admin Read** (or Admin Read & Write) lets r2rack list every bucket in the account.
-- A token scoped to specific buckets can't list buckets. Enter the bucket names manually when you add the account.
+- **Admin Read & Write** lets r2rack list every bucket in the account and upload. **Admin Read** is enough if you only browse and download.
+- A token scoped to specific buckets can't list buckets. Enter the bucket names manually when you add the account. Give it **Object Read & Write** to upload.
 
 ## Development
 

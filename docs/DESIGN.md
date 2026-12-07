@@ -181,9 +181,10 @@ Nested radius: inner = outer − padding, never below 4. A `rounded-xl` menu wit
 |---|---|---|
 | Content | auto | Lists, cards |
 | Drawer | 30 | File panel floating over the list below 1280px |
-| Menu backdrop (click-outside catcher) | 40 | Download menu |
-| Menu / popover | 50 | Download menu |
-| Modal (backdrop + dialog) | 50 | Account form |
+| Drop overlay | 20 | "Drop to upload" over the file list |
+| Menu backdrop (click-outside catcher) | 40 | Upload and Download menus |
+| Menu / popover | 50 | Upload and Download menus |
+| Modal (backdrop + dialog) | 50 | Account form, upload confirmation |
 
 Anything that opens from a toolbar must sit above the drawer.
 
@@ -240,6 +241,11 @@ r2rack should feel like a desktop app. These are enforced globally in `src/index
 | `EmptyState` | Dashed box with a title and one sentence that says what to do next, with a link to where to do it |
 | `Field` + `inputClass` | Label 12px `fg-2`, input 32px, hint 12px `fg-3` |
 
+Other components:
+- `UploadConfirm` (`src/components/UploadConfirm.tsx`): asks before an upload replaces existing objects. Title names the count, a mono list shows the first few keys, buttons are Cancel (ghost), Skip existing (secondary, hidden when every file exists) and Replace (danger)
+- `ActionMenu` (in `Browser.tsx`): toolbar button with a menu of titled items and a one-line description each. The label hides on narrow lists; `compact` hides it until the list is wider, so the breadcrumb keeps room
+- Drop overlay: dashed `border-brand` box over the list with a single line naming the target folder in mono, and a spinner while files are checked
+
 Page-level pieces:
 - `PageHeader`: draggable 52px toolbar with the title and at most one primary action
 - `NetworkBanner`: shows itself when offline or unstable
@@ -265,7 +271,7 @@ UI copy is English, in a plain, practical register, so the app works for anyone.
 
 ## Connection status
 
-- The `online`/`offline` browser events drive the **offline** state (red banner, red dot in the sidebar).
+- The **offline** state (red banner, red dot in the sidebar) comes from `check_network` in Rust, a TCP connect to 1.1.1.1:443 every 10 seconds while online and every 3 seconds while offline. WKWebView's `navigator.onLine` is not reliable, so the browser events only trigger an extra check.
 - An R2 call that fails with a network error (timeout, connection failed or dropped) marks the connection **unstable** for 30 seconds (orange banner). The next successful R2 call clears it.
   - This logic lives in `src/lib/network.ts`, fed by the `invoke` wrapper in `src/lib/api.ts` and by transfer errors.
 - When you add a new remote command, add it to the `REMOTE` set in `api.ts`.

@@ -28,7 +28,7 @@ src-tauri/src/
   transfer/
     queue.rs    – job queue global (concurrency limit, pause/cancel, retry w/ backoff)
     download.rs – folder sync (keeps structure) and ZIP mode (STORE, streaming)
-    upload.rs   – single PUT under 100 MB, multipart above that
+    upload.rs   – single PUT up to 8 MiB, multipart above that (Content-MD5 on every request)
     copy.rs     – same-account: CopyObject/UploadPartCopy; cross-account: stream GET→multipart PUT
   quota.rs      – usage per bucket/account, cached
   events.rs     – emit progress to the frontend (tauri::Emitter)
@@ -47,14 +47,14 @@ src/ (React)
 5. **Security**: secrets only live in the OS keychain, never in plain files or logs. Exporting and importing the account config should be encrypted with a password, or exclude secrets entirely.
 
 ## Milestones
-1. Scaffold Tauri v2 + React + Tailwind; CI build matrix (GitHub Actions `tauri-action`) for mac/win/linux.
-2. Account management + keychain + "Test connection".
-3. Browser: all accounts → buckets → folders (virtualized list for thousands of objects).
-4. Transfer queue + bulk download (folder and ZIP) with a progress UI.
-5. Upload (drag and drop) + multipart.
+1. **Done.** Scaffold Tauri v2 + React + Tailwind; CI build matrix (GitHub Actions `tauri-action`) for mac/win/linux.
+2. **Done.** Account management + keychain + "Test connection".
+3. **Done.** Browser: all accounts → buckets → folders (virtualized list for thousands of objects).
+4. **Done.** Transfer queue + bulk download (folder and ZIP) with a progress UI.
+5. **Done.** Upload (drag and drop) + multipart; asks before replacing existing objects (Replace / Skip existing / Cancel).
 6. Copy/move between buckets and accounts.
 7. Quota dashboard (listing + optional GraphQL).
-8. Release: README (EN/ID), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. macOS signing and notarization need an Apple Developer account ($99/year); without one, document the Gatekeeper workaround.
+8. Release: README (English only, by decision), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. Partly done: v0.1.0 is on GitHub Releases with installers for all three systems, English README with install guide and screenshots, disclaimer and MIT license. Still open: updater, code signing. macOS signing and notarization need an Apple Developer account ($99/year); without one, document the Gatekeeper workaround.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
