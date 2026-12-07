@@ -22,18 +22,18 @@ Project name: r2rack (renamed from the working name r2desk, which is taken on Gi
 ## Architecture
 ```
 src-tauri/src/
-  accounts.rs   – CRUD akun; secret di keyring, metadata (nama, account_id, warna) di SQLite
-  r2_client.rs  – factory S3 client per akun (cache Client per account_id)
+  accounts.rs   – account CRUD; secret in the keychain, metadata (name, account_id, color) in SQLite
+  r2_client.rs  – S3 client factory per account (Client cached per account id)
   browse.rs     – list buckets, list objects (paginated, prefix/delimiter = folder)
   transfer/
     queue.rs    – job queue global (concurrency limit, pause/cancel, retry w/ backoff)
-    download.rs – folder sync (pertahankan struktur) & mode ZIP (STORE, streaming)
-    upload.rs   – single PUT < 100MB, multipart di atas itu
+    download.rs – folder sync (keeps structure) and ZIP mode (STORE, streaming)
+    upload.rs   – single PUT under 100 MB, multipart above that
     copy.rs     – same-account: CopyObject/UploadPartCopy; cross-account: stream GET→multipart PUT
-  quota.rs      – hitung usage per bucket/akun + cache
-  events.rs     – emit progress ke frontend (tauri::Emitter)
+  quota.rs      – usage per bucket/account, cached
+  events.rs     – emit progress to the frontend (tauri::Emitter)
 src/ (React)
-  pages: Dashboard (kartu akun + bar kuota), Browser (tree akun→bucket→folder), Transfers (antrian)
+  pages: Dashboard (account cards + quota bars), Browser (account→bucket→folder tree), Transfers (queue)
 ```
 
 ## Important technical notes

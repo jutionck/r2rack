@@ -17,7 +17,8 @@ Full plan & architecture: `docs/PLAN.md` (8 milestones).
 
 ## Rules
 - Follow `docs/DESIGN.md` for any UI change (semantic color tokens only, type scale, copy rules).
-- User communicates in Indonesian; UI copy currently Indonesian. Numbers in id-ID format everywhere (`2,2 GB`, `1.240 file`) via `src/lib/format.ts`; no trailing period on short messages.
+- User communicates in Indonesian, but everything in the project is English: UI copy, Rust error messages, docs, README, commits (open source for a worldwide audience). Numbers in en-US format (`2.2 GB`, `1,240 files`) via `src/lib/format.ts`. Copy rules in `docs/DESIGN.md` → Copy.
+- Commits follow Conventional Commits (`feat(scope): …`, `fix: …`, `docs: …`), no Claude co-author/attribution lines.
 - Secrets ONLY in OS keychain — never in SQLite, files, or logs.
 - Position as "manage many R2 accounts", NOT "combine free accounts to bypass 10 GB" (Cloudflare ToS risk).
 - All transfers stream in Rust directly disk <-> R2; no server in between.

@@ -106,7 +106,7 @@ The page title is `text-base font-semibold` in the 52px toolbar, like a native w
   - 600 only for page toolbar titles, the wordmark and avatar initials
 - Use sentence case everywhere: no uppercase labels and no wide tracking.
 - Put `tabular-nums` on every figure (sizes, counts, dates, speeds).
-- Format numbers with `toLocaleString("id-ID")` and `formatBytes` / `formatDate` from `src/lib/format.ts`.
+- Format numbers with `toLocaleString("en-US")` and `formatBytes` / `formatDate` from `src/lib/format.ts`.
 - Long unbreakable names such as UUID keys use `[overflow-wrap:anywhere]`, never `break-all` on prose.
 
 ## Spacing and size
@@ -245,22 +245,23 @@ Page-level pieces:
 - `NetworkBanner`: shows itself when offline or unstable
 - `Sidebar`: dark shell; logo row, nav, and a footer with the theme switch, connection status and security note
 
-## Copy (Bahasa Indonesia)
+## Copy (English)
 
-UI copy is Indonesian, in a plain, practical register. These rules apply to every string, including errors produced in Rust.
+UI copy is English, in a plain, practical register, so the app works for anyone. These rules apply to every string, including errors produced in Rust.
 
-- **No trailing period** on titles, labels, buttons, hints, empty states or one-line messages: "Folder kosong", "Tersimpan", "Pilih bucket di panel kiri".
-  - Multi-sentence paragraphs keep their periods inside, but the last sentence of a hint still has none.
-- **No exclamation marks.** No greetings ("Selamat datang…") and no emoji.
-- **Buttons are verbs:** "Tambah akun", "Simpan", "Batal", "Download", "Muat berikutnya", "Tampilkan".
-  - An ellipsis on a button or menu item ("Ke folder…", "Sebagai ZIP…") means a dialog opens next.
-- **Loading states name the thing:** "Memuat akun", "Memuat isi folder", "Mendata file". No trailing "…".
-- **Errors say what happened and what to do:** "Secret Access Key salah", "Token tidak boleh melihat daftar bucket. Edit akun dan isi nama bucket secara manual".
-- **Keep these technical terms in English**, because they match what users see in Cloudflare: bucket, Account ID, Access Key ID, Secret Access Key, token, Download, Browser, ZIP, ETag. Page names otherwise use Indonesian: Akun, Transfer, Tentang.
-- **Counts:** a number followed by the noun, no plural suffix: "3 file", "12 folder", "2 bucket".
-- **Security claims stay factual.** Say *where* things are stored ("Kredensial tersimpan di keychain perangkat ini. r2rack tidak punya server, data langsung ke Cloudflare"). Don't make absolute promises like "keamanan dijamin 100%".
-- **Say the security claim once per place it matters**: the sidebar footer (always visible), the Akun page and the secret field in the form. Not on every screen. Accurate wording: the secret is *stored* in the keychain and *signs* requests; it is never "sent" anywhere.
-- **No AI-sounding patterns** (checked against blader/humanizer): no "X, tidak Y" tails that deny something nobody claimed, no em dashes (use a comma or period), straight quotes `"…"`, no repeating the same list twice on one screen. Use "perangkat ini" (not "laptop"), "Tes koneksi" (not "Test").
+- **Sentence case** for titles, labels and buttons: "Add account", "Recent transfers".
+- **No trailing period** on titles, labels, buttons, hints, empty states or one-line messages: "Empty folder", "Saved", "Select a bucket on the left".
+  - Multi-sentence paragraphs and errors keep their periods.
+- **No exclamation marks.** No greetings beyond the first-run "Welcome to r2rack" eyebrow, and no emoji.
+- **Buttons are verbs:** "Add account", "Save", "Cancel", "Download", "Load more", "Show".
+  - An ellipsis on a button or menu item ("To folder…", "As ZIP…") means a dialog opens next.
+- **Loading states name the thing:** "Loading accounts", "Loading folder", "Listing files". No trailing "…".
+- **Errors say what happened and what to do:** "Wrong Secret Access Key", "This token can't list buckets. Edit the account and enter the bucket names manually."
+- **Use Cloudflare's own terms**, so users recognize them: bucket, Account ID, Access Key ID, Secret Access Key, API token, Admin Read.
+- **Counts** use the plural noun: "3 files", "12 folders", "2 buckets". Numbers use en-US formatting ("1,240", "2.2 GB") via `src/lib/format.ts`.
+- **Security claims stay factual.** Say *where* things are stored ("Credentials stay in this device's keychain. r2rack has no server; data goes straight to Cloudflare"). Don't make absolute promises like "100% secure".
+- **Say the security claim once per place it matters**: the sidebar footer (always visible), the Accounts page and the secret field in the form. Not on every screen. Accurate wording: the secret is *stored* in the keychain and *signs* requests; it is never "sent" anywhere.
+- **No AI-sounding patterns** (checked against blader/humanizer): no "not X, but Y" or "X, no Y" tails that deny something nobody claimed, no em dashes in UI strings (use a comma, semicolon or period), straight quotes `"…"`, no repeating the same list twice on one screen, none of "seamless", "effortless", "powerful", "unlock".
 
 ## Connection status
 
@@ -275,7 +276,7 @@ UI copy is Indonesian, in a plain, practical register. These rules apply to ever
 - [ ] Sizes from the type scale; figures `tabular-nums`; no arbitrary pixel values
 - [ ] Icons from lucide at 16 or 14, `text-fg-3`, with labels on icon-only buttons
 - [ ] Hover, focus-visible and disabled states present
-- [ ] Copy follows the Indonesian rules above (no trailing periods, no "!")
+- [ ] Copy follows the English rules above (sentence case, no trailing periods on short strings, no "!")
 - [ ] Checked at 900, 1000 and 1440 window widths, in both light and dark themes
 - [ ] New page uses `PageHeader` (drag region) and no tagline
 - [ ] The account dot appears wherever an account is named
