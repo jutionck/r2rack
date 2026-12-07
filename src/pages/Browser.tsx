@@ -207,7 +207,7 @@ function AccountTree({
                     );
                   })}
                 {state?.status === "ok" && state.data.source === "manual" && (
-                  <p className="pt-1 pr-2 pl-8 text-xs text-fg-3">Token bucket-scoped: bucket diisi manual</p>
+                  <p className="pt-1 pr-2 pl-8 text-xs text-fg-3">Bucket-scoped token: buckets set manually</p>
                 )}
               </div>
             )}
@@ -423,7 +423,7 @@ function ObjectView({
             >
               <ArrowUp size={16} />
             </IconButton>
-            <nav aria-label="Lokasi" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-sm">
+            <nav aria-label="Location" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-sm">
               <span className="hidden shrink-0 items-center gap-1.5 text-fg-3 @3xl:flex">
                 <AccountDot color={account.color} />
                 <span className="max-w-32 truncate">{account.name}</span>
@@ -458,7 +458,7 @@ function ObjectView({
           </div>
           <div className="flex w-full items-center gap-1 @lg:w-auto">
             <label className="relative min-w-0 flex-1 @lg:flex-none">
-              <span className="sr-only">Filter nama</span>
+              <span className="sr-only">Filter by name</span>
               <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-3" />
               <input
                 value={filter}

@@ -64,9 +64,9 @@ export default function Welcome({ onAddAccount }: { onAddAccount: () => void }) 
 /** Illustration: accounts as labelled shelves, each holding its buckets. Decorative. */
 function Rack() {
   const shelves = [
-    { name: "Pribadi", color: "#2563eb", buckets: ["foto", "dokumen"] },
-    { name: "Kantor", color: "#f6821f", buckets: ["arsip-2026", "laporan", "backup"] },
-    { name: "Klien A", color: "#16a34a", buckets: ["media"] },
+    { name: "Personal", color: "#2563eb", buckets: ["photos", "documents"] },
+    { name: "Work", color: "#f6821f", buckets: ["archive-2026", "reports", "backup"] },
+    { name: "Client A", color: "#16a34a", buckets: ["media"] },
   ];
   return (
     <div aria-hidden className="hidden flex-col justify-center gap-3 border-l border-line bg-sunken p-8 lg:flex">

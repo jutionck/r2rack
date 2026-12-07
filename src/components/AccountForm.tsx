@@ -109,7 +109,7 @@ export default function AccountForm({
                 className={inputClass}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="mis. Pribadi, Klien A"
+                placeholder="e.g. Personal, Client A"
                 autoFocus
                 required
               />
