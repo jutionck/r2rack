@@ -4,6 +4,28 @@ An open-source desktop app for managing many Cloudflare R2 accounts with API tok
 
 > **Status: early development.** Browsing and downloading work. Upload, cross-account copy and the storage dashboard are planned. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browser-dark.png">
+  <img alt="r2rack browsing a bucket, with an image preview and file details on the right" src="docs/screenshots/browser-light.png">
+</picture>
+
+<table>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
+        <img alt="Dashboard with three accounts and recent transfers" src="docs/screenshots/dashboard-light.png">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/transfers-dark.png">
+        <img alt="Transfer queue with a ZIP download in progress and a folder sync that skipped unchanged files" src="docs/screenshots/transfers-light.png">
+      </picture>
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 Available now:
