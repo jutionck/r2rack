@@ -1,0 +1,67 @@
+# R2 Multi-Account Manager — Desktop App (Tauri, open source)
+
+## Context
+The Cloudflare R2 dashboard has no way to download a folder or bucket in one go, and every access needs a dashboard login. That gets painful when you have several Cloudflare accounts. Existing tools (rclone, Cyberduck, S3 Browser) are generic S3 clients: they are technical, they don't show R2 quota per account, and they don't show many accounts in one view.
+
+Goal: an open-source desktop app (macOS/Windows/Linux) where you:
+- add many R2 accounts with API tokens (no dashboard login),
+- see all buckets from all accounts in one dashboard,
+- bulk download as a folder or ZIP,
+- monitor storage use per account against the 10 GB free tier,
+- upload files and transfer them between buckets or accounts.
+
+Positioning: "manage many R2 accounts easily", **not** "combine free accounts". Splitting data across free accounts to get around the limit may break Cloudflare's ToS, so the README should include a disclaimer.
+
+New project at: `/Users/jutioncandrakirana/Documents/MIPDEVP/PROJECT/r2-desk` (working name; can change).
+
+## Stack
+- **Tauri v2**: Rust backend plus a frontend of React, Vite, TypeScript, Tailwind and shadcn/ui.
+- **Rust crates**: `aws-sdk-s3` (endpoint `https://<account_id>.r2.cloudflarestorage.com`, region `auto`), `tokio`, `async_zip` (streaming ZIP to disk), `keyring` (OS Keychain / Credential Manager / libsecret), `rusqlite` (metadata and quota cache), `reqwest` (Cloudflare GraphQL API).
+- **Key principle**: every transfer runs in Rust and streams straight to or from disk. Nothing goes through a server, and credentials never leave the device.
+
+## Architecture
+```
+src-tauri/src/
+  accounts.rs   – CRUD akun; secret di keyring, metadata (nama, account_id, warna) di SQLite
+  r2_client.rs  – factory S3 client per akun (cache Client per account_id)
+  browse.rs     – list buckets, list objects (paginated, prefix/delimiter = folder)
+  transfer/
+    queue.rs    – job queue global (concurrency limit, pause/cancel, retry w/ backoff)
+    download.rs – folder sync (pertahankan struktur) & mode ZIP (STORE, streaming)
+    upload.rs   – single PUT < 100MB, multipart di atas itu
+    copy.rs     – same-account: CopyObject/UploadPartCopy; cross-account: stream GET→multipart PUT
+  quota.rs      – hitung usage per bucket/akun + cache
+  events.rs     – emit progress ke frontend (tauri::Emitter)
+src/ (React)
+  pages: Dashboard (kartu akun + bar kuota), Browser (tree akun→bucket→folder), Transfers (antrian)
+```
+
+## Important technical notes
+1. **Token permissions**: `ListBuckets` needs an R2 token with "Admin Read & Write" (or Admin Read) permission. A bucket-scoped token can't list buckets. Onboarding should explain this and let the user add bucket names manually as a fallback.
+2. **Quota monitoring**:
+   - Default: sum object sizes via `ListObjectsV2`, cached in SQLite with a manual refresh button. Warning: List is a **Class A** operation (1M/month free), so it shouldn't refresh automatically too often.
+   - Optional (more accurate, cheaper): a Cloudflare API token with "Account Analytics: Read", queried through GraphQL `r2StorageAdaptiveGroups`.
+   - Show a bar such as "7.2 / 10 GB", with a warning at ≥ 80%.
+3. **Bulk download**: two modes. (a) Sync to a local folder, skipping files whose size and ETag already match. (b) ZIP using STORE mode (no compression), streamed so it doesn't eat RAM. Concurrency defaults to 4–8 parallel transfers.
+4. **Cross-account transfer**: S3 has no server-side copy between accounts, so the app streams GET to a multipart PUT through itself (bytes flow through the user's internet). Within one account, use CopyObject; above 5 GB, use UploadPartCopy.
+5. **Security**: secrets only live in the OS keychain, never in plain files or logs. Exporting and importing the account config should be encrypted with a password, or exclude secrets entirely.
+
+## Milestones
+1. Scaffold Tauri v2 + React + Tailwind; CI build matrix (GitHub Actions `tauri-action`) for mac/win/linux.
+2. Account management + keychain + "Test connection".
+3. Browser: all accounts → buckets → folders (virtualized list for thousands of objects).
+4. Transfer queue + bulk download (folder and ZIP) with a progress UI.
+5. Upload (drag and drop) + multipart.
+6. Copy/move between buckets and accounts.
+7. Quota dashboard (listing + optional GraphQL).
+8. Release: README (EN/ID), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. macOS signing and notarization need an Apple Developer account ($99/year); without one, document the Gatekeeper workaround.
+
+## Verification
+- **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
+- **Manual end-to-end** on real R2: two test Cloudflare accounts, each with one bucket holding nested folders, a file over 100 MB and about 1,000 small files. Check that:
+  - the downloaded folder structure is identical (compare checksums),
+  - the ZIP opens correctly,
+  - cross-account transfer works,
+  - the quota number matches the dashboard,
+  - secrets don't appear in SQLite or logs.
+- `pnpm tauri build` succeeds on all three OSes in CI.
