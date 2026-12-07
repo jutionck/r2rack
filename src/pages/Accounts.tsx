@@ -21,6 +21,7 @@ export default function Accounts() {
   const [testing, setTesting] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function test(id: string) {
     setTesting(id);
@@ -37,6 +38,7 @@ export default function Accounts() {
 
   async function remove(id: string) {
     setActionError(null);
+    setDeleting(true);
     try {
       await api.deleteAccount(id);
       forgetAccount(id);
@@ -45,6 +47,8 @@ export default function Accounts() {
       await reload();
     } catch (e) {
       setActionError(errorMessage(e));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -96,10 +100,10 @@ export default function Accounts() {
                   {confirmDelete === a.id ? (
                     <div className="animate-fade flex items-center gap-2">
                       <span className="text-sm text-fg-2">Delete this account?</span>
-                      <Button size="sm" variant="danger" onClick={() => remove(a.id)}>
+                      <Button size="sm" variant="danger" loading={deleting} onClick={() => remove(a.id)}>
                         Delete
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
+                      <Button size="sm" variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>
                         Cancel
                       </Button>
                     </div>

@@ -247,6 +247,7 @@ function ObjectView({
   /** Checked object keys and folder prefixes, for bulk download. */
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [starting, setStarting] = useState(false);
 
   const fetchFirst = useCallback(async () => {
     setState({ status: "loading" });
@@ -362,6 +363,7 @@ function ObjectView({
 
   async function startBulk(mode: "folder" | "zip") {
     setNotice(null);
+    setStarting(true);
     try {
       const job = await downloadBulk(mode, bulkParams());
       if (job) {
@@ -370,6 +372,8 @@ function ObjectView({
       }
     } catch (e) {
       setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -467,7 +471,7 @@ function ObjectView({
                 className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @lg:w-32 @3xl:w-44"
               />
             </label>
-            <DownloadMenu label={downloadLabel} count={checked.size} onPick={startBulk} />
+            <DownloadMenu label={downloadLabel} count={checked.size} busy={starting} onPick={startBulk} />
             <IconButton
               label="Reload (1 List operation)"
               onClick={fetchFirst}
@@ -614,10 +618,12 @@ function ObjectView({
 function DownloadMenu({
   label,
   count,
+  busy,
   onPick,
 }: {
   label: string;
   count: number;
+  busy: boolean;
   onPick: (mode: "folder" | "zip") => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -636,6 +642,7 @@ function DownloadMenu({
     <div className="relative shrink-0">
       <Button
         onClick={() => setOpen((o) => !o)}
+        loading={busy}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}

@@ -49,6 +49,7 @@ export default function FileDetail({
   const [copied, setCopied] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [dlError, setDlError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const job = useJob(jobId);
   const active = job && !["done", "error", "canceled"].includes(job.status);
 
@@ -61,11 +62,14 @@ export default function FileDetail({
 
   async function download() {
     setDlError(null);
+    setStarting(true);
     try {
       const j = await downloadFile(accountId, bucket, objectKey, name);
       if (j) setJobId(j.id);
     } catch (e) {
       setDlError(errorMessage(e));
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -122,7 +126,7 @@ export default function FileDetail({
               </div>
             </div>
           ) : (
-            <Button variant="primary" className="w-full" icon={<Download size={16} />} onClick={download}>
+            <Button variant="primary" className="w-full" icon={<Download size={16} />} loading={starting} onClick={download}>
               Download
             </Button>
           )}

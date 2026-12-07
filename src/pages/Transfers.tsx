@@ -34,12 +34,23 @@ export default function Transfers() {
   const { accounts } = useAccounts();
   const colors = Object.fromEntries(accounts.map((a) => [a.id, a.color]));
   const hasFinished = jobs.some(isFinished);
+  const [clearing, setClearing] = useState(false);
+  const clear = () => {
+    setClearing(true);
+    clearFinished().finally(() => setClearing(false));
+  };
 
   return (
     <>
       <PageHeader
         title="Transfers"
-        actions={hasFinished && <Button onClick={clearFinished}>Clear finished</Button>}
+        actions={
+          hasFinished && (
+            <Button loading={clearing} onClick={clear}>
+              Clear finished
+            </Button>
+          )
+        }
       />
       <section className="p-8">
         {jobs.length === 0 ? (
