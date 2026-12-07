@@ -3,6 +3,9 @@ import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router";
 import App from "./App";
 import "./index.css";
+import { initTransfers } from "./lib/transfers";
+
+initTransfers();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

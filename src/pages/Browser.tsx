@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import type { BulkDownload } from "../lib/download";
+import { downloadBulk } from "../lib/download";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowUp,
   ChevronRight,
   Database,
+  Download,
   File,
   Folder,
   Loader2,
@@ -109,6 +112,12 @@ function AccountTree({
     } catch (e) {
       setBuckets((b) => ({ ...b, [id]: { status: "error", error: errorMessage(e) } }));
     }
+  }, []);
+
+  // Accounts expanded earlier (or opened from the Dashboard) need their buckets.
+  useEffect(() => {
+    expanded.forEach((id) => load(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function toggle(id: string) {
@@ -221,6 +230,19 @@ function ObjectView({
   const [moreError, setMoreError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<{ key: string; name: string } | null>(null);
+  /** Checked object keys and folder prefixes, for bulk download. */
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
+  function toggleCheck(id: string) {
+    setChecked((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
 
   const fetchFirst = useCallback(async () => {
     setState({ status: "loading" });
@@ -281,6 +303,59 @@ function ObjectView({
   const goPrefix = (prefix: string) => onNavigate({ ...location, prefix });
   const parentPrefix = segments.length ? segments.slice(0, -1).map((s) => `${s}/`).join("") : null;
 
+  const allChecked = rows.length > 0 && rows.every((r) => checked.has(rowId(r)));
+  function toggleAll() {
+    setChecked(allChecked ? new Set() : new Set(rows.map(rowId)));
+  }
+
+  function bulkParams(): BulkDownload {
+    const base = { accountId: location.accountId, bucket: location.bucket };
+    if (checked.size > 0) {
+      const selections = [...checked];
+      const single = selections.length === 1 ? selections[0].slice(location.prefix.length).replace(/\/$/, "") : null;
+      const zipName = single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-item`;
+      return {
+        ...base,
+        basePrefix: location.prefix,
+        selections,
+        wrap: null,
+        label: single ?? `${selections.length} item dari ${location.bucket}/${location.prefix}`,
+        zipName,
+      };
+    }
+    if (segments.length === 0) {
+      return {
+        ...base,
+        basePrefix: "",
+        selections: [""],
+        wrap: location.bucket,
+        label: `${location.bucket} (seluruh bucket)`,
+        zipName: location.bucket,
+      };
+    }
+    return {
+      ...base,
+      basePrefix: parentPrefix ?? "",
+      selections: [location.prefix],
+      wrap: null,
+      label: `${location.bucket}/${location.prefix}`,
+      zipName: segments[segments.length - 1],
+    };
+  }
+
+  async function startBulk(mode: "folder" | "zip") {
+    setNotice(null);
+    try {
+      const job = await downloadBulk(mode, bulkParams());
+      if (job) {
+        setChecked(new Set());
+        setNotice({ ok: true, text: `Ditambahkan ke antrian: ${job.label}` });
+      }
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    }
+  }
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -329,6 +404,10 @@ function ObjectView({
               className="w-44 rounded-md border border-neutral-200 py-1 pr-2 pl-7 text-sm outline-none select-text focus:border-neutral-400"
             />
           </div>
+          <DownloadMenu
+            label={checked.size > 0 ? `Download (${checked.size})` : segments.length ? "Download folder" : "Download bucket"}
+            onPick={startBulk}
+          />
           <button
             onClick={fetchFirst}
             disabled={state.status === "loading"}
@@ -339,8 +418,34 @@ function ObjectView({
           </button>
         </div>
 
+        {notice && (
+          <div
+            className={`flex items-center gap-2 border-b px-4 py-1.5 text-xs ${
+              notice.ok ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-800"
+            }`}
+          >
+            <span className="min-w-0 flex-1 truncate">{notice.text}</span>
+            {notice.ok && (
+              <Link to="/transfers" className="font-medium underline underline-offset-2">
+                Lihat Transfers
+              </Link>
+            )}
+            <button onClick={() => setNotice(null)} className="text-current opacity-60 hover:opacity-100">
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Column header */}
-        <div className="grid grid-cols-[1fr_100px_170px] border-b border-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-500">
+        <div className="grid grid-cols-[28px_1fr_100px_170px] items-center border-b border-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-500">
+          <input
+            type="checkbox"
+            checked={allChecked}
+            onChange={toggleAll}
+            disabled={rows.length === 0}
+            title="Pilih semua yang tampil"
+            className="accent-neutral-800"
+          />
           <span>Nama</span>
           <span className="text-right">Ukuran</span>
           <span className="pl-6">Diubah</span>
@@ -369,34 +474,47 @@ function ObjectView({
                     key={v.key}
                     style={{ position: "absolute", top: 0, left: 0, right: 0, height: v.size, transform: `translateY(${v.start}px)` }}
                   >
-                    {row.type === "folder" ? (
-                      <button
-                        onClick={() => goPrefix(row.prefix)}
-                        className="grid h-full w-full grid-cols-[1fr_100px_170px] items-center px-4 text-left text-sm hover:bg-neutral-50"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Folder size={15} className="shrink-0 fill-amber-100 text-amber-500" />
-                          <span className="truncate">{row.name}</span>
-                        </span>
-                        <span className="text-right text-neutral-400">—</span>
-                        <span className="pl-6 text-neutral-400">—</span>
-                      </button>
-                    ) : (
-                      <button
-                        title={row.key}
-                        onClick={() => setSelected({ key: row.key, name: row.name })}
-                        className={`grid h-full w-full grid-cols-[1fr_100px_170px] items-center px-4 text-left text-sm ${
-                          selected?.key === row.key ? "bg-orange-50" : "hover:bg-neutral-50"
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <File size={15} className="shrink-0 text-neutral-400" />
-                          <span className="truncate">{row.name}</span>
-                        </span>
-                        <span className="text-right text-neutral-600 tabular-nums">{formatBytes(row.size)}</span>
-                        <span className="pl-6 text-neutral-500 tabular-nums">{formatDate(row.lastModified)}</span>
-                      </button>
-                    )}
+                    <div
+                      className={`flex h-full items-center pl-4 ${
+                        checked.has(rowId(row)) || (row.type === "object" && selected?.key === row.key)
+                          ? "bg-orange-50"
+                          : "hover:bg-neutral-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked.has(rowId(row))}
+                        onChange={() => toggleCheck(rowId(row))}
+                        className="w-[28px] shrink-0 accent-neutral-800"
+                        style={{ marginLeft: 0 }}
+                      />
+                      {row.type === "folder" ? (
+                        <button
+                          onClick={() => goPrefix(row.prefix)}
+                          className="grid h-full min-w-0 flex-1 grid-cols-[1fr_100px_170px] items-center pr-4 text-left text-sm"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Folder size={15} className="shrink-0 fill-amber-100 text-amber-500" />
+                            <span className="truncate">{row.name}</span>
+                          </span>
+                          <span className="text-right text-neutral-400">—</span>
+                          <span className="pl-6 text-neutral-400">—</span>
+                        </button>
+                      ) : (
+                        <button
+                          title={row.key}
+                          onClick={() => setSelected({ key: row.key, name: row.name })}
+                          className="grid h-full min-w-0 flex-1 grid-cols-[1fr_100px_170px] items-center pr-4 text-left text-sm"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <File size={15} className="shrink-0 text-neutral-400" />
+                            <span className="truncate">{row.name}</span>
+                          </span>
+                          <span className="text-right text-neutral-600 tabular-nums">{formatBytes(row.size)}</span>
+                          <span className="pl-6 text-neutral-500 tabular-nums">{formatDate(row.lastModified)}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -450,5 +568,40 @@ function Crumb({ label, onClick, current }: { label: string; onClick: () => void
     >
       {label}
     </button>
+  );
+}
+
+function DownloadMenu({ label, onPick }: { label: string; onPick: (mode: "folder" | "zip") => void }) {
+  const [open, setOpen] = useState(false);
+  const pick = (mode: "folder" | "zip") => {
+    setOpen(false);
+    onPick(mode);
+  };
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1 text-sm hover:bg-neutral-50"
+      >
+        <Download size={14} />
+        {label}
+        <ChevronRight size={12} className={`text-neutral-400 transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-md border border-neutral-200 bg-white py-1 text-sm shadow-lg">
+            <button onClick={() => pick("folder")} className="block w-full px-3 py-2 text-left hover:bg-neutral-50">
+              Ke folder…
+              <span className="block text-xs text-neutral-500">Struktur folder dipertahankan, file yang sama dilewati</span>
+            </button>
+            <button onClick={() => pick("zip")} className="block w-full px-3 py-2 text-left hover:bg-neutral-50">
+              Sebagai ZIP…
+              <span className="block text-xs text-neutral-500">Satu file .zip tanpa kompresi</span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

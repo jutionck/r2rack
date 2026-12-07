@@ -1,9 +1,17 @@
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { ChevronRight } from "lucide-react";
+import { session } from "../lib/browseCache";
 import PageHeader from "../components/PageHeader";
 import { useAccounts } from "../lib/useAccounts";
 
 export default function Dashboard() {
   const { accounts, loading, error } = useAccounts();
+  const navigate = useNavigate();
+
+  function openInBrowser(id: string) {
+    session.expanded = new Set(session.expanded).add(id);
+    navigate("/browser");
+  }
 
   return (
     <>
@@ -24,14 +32,19 @@ export default function Dashboard() {
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
             {accounts.map((a) => (
-              <div key={a.id} className="rounded-lg border border-neutral-200 bg-white p-4">
+              <button
+                key={a.id}
+                onClick={() => openInBrowser(a.id)}
+                className="group rounded-lg border border-neutral-200 bg-white p-4 text-left transition-colors hover:border-neutral-300 hover:shadow-sm"
+              >
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: a.color }} />
-                  <p className="truncate text-sm font-medium">{a.name}</p>
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium">{a.name}</p>
+                  <ChevronRight size={15} className="text-neutral-300 group-hover:text-neutral-500" />
                 </div>
                 <p className="mt-1 truncate font-mono text-xs text-neutral-500">{a.accountId}</p>
-                <p className="mt-4 text-xs text-neutral-400">Pemakaian storage tersedia di milestone 7.</p>
-              </div>
+                <p className="mt-4 text-xs text-neutral-400">Klik untuk melihat bucket.</p>
+              </button>
             ))}
           </div>
         )}

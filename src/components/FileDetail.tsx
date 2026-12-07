@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Check, Copy, Download, FolderOpen, Loader2, X } from "lucide-react";
-import {
-  api,
-  errorMessage,
-  type DownloadProgress,
-  type ObjectMeta,
-  type TextPreview,
-} from "../lib/api";
+import { api, errorMessage, type ObjectMeta, type TextPreview } from "../lib/api";
+import { downloadFile } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
+import { useJob } from "../lib/transfers";
 
 type Kind = "image" | "video" | "audio" | "pdf" | "text" | "none";
 
@@ -36,12 +30,6 @@ function kindOf(name: string, contentType: string | null): Kind {
   return EXT[ext] ?? "none";
 }
 
-type Dl =
-  | { status: "idle" }
-  | { status: "running"; transferId: string; received: number; total: number }
-  | { status: "done"; path: string }
-  | { status: "error"; error: string };
-
 export default function FileDetail({
   accountId,
   bucket,
@@ -58,7 +46,10 @@ export default function FileDetail({
   const [meta, setMeta] = useState<ObjectMeta | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [dl, setDl] = useState<Dl>({ status: "idle" });
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [dlError, setDlError] = useState<string | null>(null);
+  const job = useJob(jobId);
+  const active = job && !["done", "error", "canceled"].includes(job.status);
 
   useEffect(() => {
     api
@@ -68,23 +59,12 @@ export default function FileDetail({
   }, [accountId, bucket, objectKey]);
 
   async function download() {
-    const dest = await save({ defaultPath: name, title: "Simpan file" });
-    if (!dest) return;
-    const transferId = crypto.randomUUID();
-    setDl({ status: "running", transferId, received: 0, total: meta?.size ?? 0 });
-    const unlisten = await listen<DownloadProgress>("download-progress", (e) => {
-      if (e.payload.transferId !== transferId) return;
-      setDl((d) =>
-        d.status === "running" ? { ...d, received: e.payload.received, total: e.payload.total } : d,
-      );
-    });
+    setDlError(null);
     try {
-      await api.downloadObject(transferId, accountId, bucket, objectKey, dest);
-      setDl({ status: "done", path: dest });
+      const j = await downloadFile(accountId, bucket, objectKey, name);
+      if (j) setJobId(j.id);
     } catch (e) {
-      setDl({ status: "error", error: errorMessage(e) });
-    } finally {
-      unlisten();
+      setDlError(errorMessage(e));
     }
   }
 
@@ -121,20 +101,20 @@ export default function FileDetail({
 
         {/* Download */}
         <div className="space-y-2">
-          {dl.status === "running" ? (
+          {job && active ? (
             <div className="space-y-1.5">
               <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100">
                 <div
                   className="h-full bg-brand transition-[width]"
-                  style={{ width: `${dl.total ? Math.min(100, (dl.received / dl.total) * 100) : 0}%` }}
+                  style={{ width: `${job.bytesTotal ? Math.min(100, (job.bytesDone / job.bytesTotal) * 100) : 0}%` }}
                 />
               </div>
               <div className="flex items-center justify-between text-xs text-neutral-500">
                 <span className="tabular-nums">
-                  {formatBytes(dl.received)} / {formatBytes(dl.total)}
+                  {formatBytes(job.bytesDone)} / {formatBytes(job.bytesTotal)}
                 </span>
                 <button
-                  onClick={() => api.cancelDownload(dl.transferId)}
+                  onClick={() => api.cancelTransfer(job.id)}
                   className="rounded px-2 py-0.5 text-neutral-600 hover:bg-neutral-100"
                 >
                   Batal
@@ -150,20 +130,21 @@ export default function FileDetail({
               Download
             </button>
           )}
-          {dl.status === "done" && (
+          {job?.status === "done" && (
             <div className="flex items-center justify-between rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
               <span>Tersimpan.</span>
               <button
-                onClick={() => revealItemInDir(dl.path)}
+                onClick={() => revealItemInDir(job.dest)}
                 className="flex items-center gap-1 font-medium hover:underline"
               >
                 <FolderOpen size={13} /> Tampilkan
               </button>
             </div>
           )}
-          {dl.status === "error" && (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">{dl.error}</p>
+          {(dlError || job?.status === "error") && (
+            <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">{dlError ?? job?.error}</p>
           )}
+          {job?.status === "canceled" && <p className="text-xs text-neutral-500">Download dibatalkan.</p>}
         </div>
 
         {/* Metadata */}

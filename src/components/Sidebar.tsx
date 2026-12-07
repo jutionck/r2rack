@@ -1,4 +1,5 @@
 import { NavLink } from "react-router";
+import { isFinished, useTransfers } from "../lib/transfers";
 import { ArrowDownUp, FolderTree, KeyRound, LayoutDashboard } from "lucide-react";
 
 const items = [
@@ -9,6 +10,7 @@ const items = [
 ];
 
 export default function Sidebar() {
+  const activeTransfers = useTransfers().filter((j) => !isFinished(j)).length;
   return (
     <aside className="flex w-52 shrink-0 flex-col border-r border-neutral-200 bg-white">
       <div className="px-4 py-5">
@@ -32,6 +34,11 @@ export default function Sidebar() {
           >
             <Icon size={16} strokeWidth={1.75} />
             {label}
+            {to === "/transfers" && activeTransfers > 0 && (
+              <span className="ml-auto rounded-full bg-brand px-1.5 text-[11px] font-medium text-white tabular-nums">
+                {activeTransfers}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>

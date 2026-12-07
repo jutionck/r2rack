@@ -71,10 +71,43 @@ export interface TextPreview {
   truncated: boolean;
 }
 
-export interface DownloadProgress {
-  transferId: string;
-  received: number;
-  total: number;
+export type TransferMode = "file" | "folder" | "zip";
+export type TransferStatus = "queued" | "listing" | "running" | "done" | "error" | "canceled";
+
+export interface Job {
+  id: string;
+  mode: TransferMode;
+  label: string;
+  accountId: string;
+  accountName: string;
+  bucket: string;
+  dest: string;
+  status: TransferStatus;
+  filesTotal: number;
+  filesDone: number;
+  filesSkipped: number;
+  filesFailed: number;
+  bytesTotal: number;
+  bytesDone: number;
+  error: string | null;
+  failures: string[];
+  createdAt: number;
+  finishedAt: number | null;
+}
+
+export interface DownloadRequest {
+  accountId: string;
+  bucket: string;
+  mode: TransferMode;
+  /** Stripped from keys to build local paths / ZIP entry names. */
+  basePrefix: string;
+  /** Object keys, or prefixes ending in "/" ("" = whole bucket). */
+  selections: string[];
+  /** Optional top-level folder to put everything under. */
+  wrap: string | null;
+  /** File path (file/zip) or directory (folder). */
+  dest: string;
+  label: string;
 }
 
 export const api = {
@@ -100,9 +133,10 @@ export const api = {
     invoke<string>("presign_object", { id, bucket, key }),
   previewText: (id: string, bucket: string, key: string) =>
     invoke<TextPreview>("preview_text", { id, bucket, key }),
-  downloadObject: (transferId: string, id: string, bucket: string, key: string, dest: string) =>
-    invoke<void>("download_object", { transferId, id, bucket, key, dest }),
-  cancelDownload: (transferId: string) => invoke<void>("cancel_download", { transferId }),
+  enqueueDownload: (req: DownloadRequest) => invoke<Job>("enqueue_download", { req }),
+  listTransfers: () => invoke<Job[]>("list_transfers"),
+  cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
+  clearTransfers: () => invoke<void>("clear_transfers"),
 };
 
 /** Tauri rejects with the serialized AppError (a string). */

@@ -5,6 +5,7 @@ mod error;
 mod objects;
 mod r2_client;
 mod secrets;
+mod transfer;
 
 use std::sync::Mutex;
 
@@ -15,7 +16,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(objects::Downloads::default())
+        .manage(transfer::Transfers::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -24,6 +25,7 @@ pub fn run() {
                 db: Mutex::new(conn),
                 clients: Default::default(),
             });
+            transfer::spawn_ticker(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,8 +40,10 @@ pub fn run() {
             objects::head_object,
             objects::presign_object,
             objects::preview_text,
-            objects::download_object,
-            objects::cancel_download,
+            transfer::enqueue_download,
+            transfer::list_transfers,
+            transfer::cancel_transfer,
+            transfer::clear_transfers,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
