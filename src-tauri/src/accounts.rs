@@ -336,10 +336,9 @@ pub async fn test_connection(
     Ok(run_test(&client, &c.buckets).await)
 }
 
-/// Test a saved account (uses the cached client).
-#[tauri::command]
-pub async fn test_account(app: AppHandle, id: String) -> AppResult<TestResult> {
-    let (acc, client) = blocking(move || {
+/// Load a saved account together with its (cached) S3 client.
+pub(crate) async fn account_client(app: AppHandle, id: String) -> AppResult<(Account, Client)> {
+    blocking(move || {
         let state = app.state::<AppState>();
         let acc = db_get(&state.db.lock().unwrap(), &id)?;
         let secret = secrets::get(&acc.id)?;
@@ -348,7 +347,13 @@ pub async fn test_account(app: AppHandle, id: String) -> AppResult<TestResult> {
         });
         Ok((acc, client))
     })
-    .await?;
+    .await
+}
+
+/// Test a saved account (uses the cached client).
+#[tauri::command]
+pub async fn test_account(app: AppHandle, id: String) -> AppResult<TestResult> {
+    let (acc, client) = account_client(app, id).await?;
     Ok(run_test(&client, &acc.buckets).await)
 }
 

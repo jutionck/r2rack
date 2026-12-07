@@ -1,6 +1,8 @@
 mod accounts;
+mod browse;
 mod db;
 mod error;
+mod objects;
 mod r2_client;
 mod secrets;
 
@@ -12,6 +14,8 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(objects::Downloads::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -29,6 +33,13 @@ pub fn run() {
             accounts::delete_account,
             accounts::test_connection,
             accounts::test_account,
+            browse::list_buckets,
+            browse::list_objects,
+            objects::head_object,
+            objects::presign_object,
+            objects::preview_text,
+            objects::download_object,
+            objects::cancel_download,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

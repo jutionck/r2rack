@@ -5,6 +5,7 @@ import AccountForm from "../components/AccountForm";
 import TestResultNote from "../components/TestResultNote";
 import { api, errorMessage, type Account, type TestResult } from "../lib/api";
 import { useAccounts } from "../lib/useAccounts";
+import { forgetAccount } from "../lib/browseCache";
 
 type FormState = { mode: "closed" } | { mode: "add" } | { mode: "edit"; account: Account };
 
@@ -37,6 +38,7 @@ export default function Accounts() {
     setActionError(null);
     try {
       await api.deleteAccount(id);
+      forgetAccount(id);
       setConfirmDelete(null);
       setTests(({ [id]: _, ...rest }) => rest);
       await reload();
@@ -136,6 +138,7 @@ export default function Accounts() {
           onClose={() => setForm({ mode: "closed" })}
           onSaved={(a) => {
             setForm({ mode: "closed" });
+            forgetAccount(a.id);
             setTests(({ [a.id]: _, ...rest }) => rest);
             reload();
           }}
