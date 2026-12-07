@@ -34,7 +34,8 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y build-essential file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -55,6 +56,11 @@ jobs:
       - name: Typecheck frontend
         run: pnpm typecheck
 
+      - name: Rust tests
+        if: matrix.args == ''
+        working-directory: src-tauri
+        run: cargo test
+
       - name: Build app (draft release on tag)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -62,7 +68,9 @@ jobs:
         with:
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'r2rack __VERSION__' || '' }}
+          releaseBody: "Download the installer for your system below. See the [install guide](https://github.com/${{ github.repository }}#install) for the first-launch steps on macOS and Windows."
           releaseDraft: true
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
           args: ${{ matrix.args }}
 
       - name: Upload artifacts (non-release builds)
@@ -74,6 +82,7 @@ jobs:
             src-tauri/target/**/release/bundle/**/*.dmg
             src-tauri/target/**/release/bundle/**/*.AppImage
             src-tauri/target/**/release/bundle/**/*.deb
+            src-tauri/target/**/release/bundle/**/*.rpm
             src-tauri/target/**/release/bundle/**/*.msi
             src-tauri/target/**/release/bundle/**/*.exe
           if-no-files-found: ignore
