@@ -2,7 +2,7 @@
 
 An open-source desktop app for managing many Cloudflare R2 accounts with API tokens, without logging in to the Cloudflare dashboard. Built with Tauri, Rust and React; runs on macOS, Windows and Linux.
 
-> **Status: early development.** Browsing and downloading work. Upload, cross-account copy and the storage dashboard are planned. There are no signed release builds yet, so expect warnings from macOS Gatekeeper and Windows SmartScreen if you build or download one.
+> **Status: early development.** Browsing and downloading work. Upload, cross-account copy and the storage dashboard are planned. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
 
 ## Features
 
@@ -20,6 +20,56 @@ Planned:
 - Upload with drag and drop (multipart for large files)
 - Copy and move between buckets and accounts
 - Storage usage per account
+
+## Install
+
+Download the installer for your system from the [Releases page](https://github.com/jutionck/r2rack/releases).
+
+| System | File |
+|---|---|
+| macOS, Apple Silicon (M1 and later) | `r2rack_<version>_aarch64.dmg` |
+| macOS, Intel | `r2rack_<version>_x64.dmg` |
+| Windows 10 and 11 (64-bit) | `r2rack_<version>_x64-setup.exe` or `r2rack_<version>_x64_en-US.msi` |
+| Linux, Debian and Ubuntu | `r2rack_<version>_amd64.deb` |
+| Linux, Fedora and openSUSE | `r2rack-<version>-1.x86_64.rpm` |
+| Linux, other distributions | `r2rack_<version>_amd64.AppImage` |
+
+The builds are not code-signed yet, so macOS and Windows show a warning the first time you open the app.
+
+### macOS
+
+1. Open the `.dmg` and drag r2rack to the Applications folder.
+2. Open r2rack. If macOS says the app is damaged or can't be opened, run this once in Terminal:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/r2rack.app
+   ```
+
+   You can also go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. The first time r2rack reads a saved account, macOS asks for keychain access. Choose **Always Allow**.
+
+### Windows
+
+1. Run the `.exe` installer (or the `.msi`).
+2. If SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+The installer downloads Microsoft Edge WebView2 if it isn't installed. It is already included in Windows 11 and up-to-date Windows 10.
+
+### Linux
+
+```sh
+# Debian, Ubuntu
+sudo apt install ./r2rack_<version>_amd64.deb
+
+# Fedora, openSUSE
+sudo dnf install ./r2rack-<version>-1.x86_64.rpm
+
+# Other distributions
+chmod +x r2rack_<version>_amd64.AppImage
+./r2rack_<version>_amd64.AppImage
+```
+
+r2rack stores secrets through the Secret Service API, so it needs a running keyring such as GNOME Keyring or KWallet. Most desktop environments start one automatically. The AppImage also needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04).
 
 ## How your credentials are handled
 
@@ -44,6 +94,12 @@ pnpm tauri dev     # run the app
 pnpm tauri build   # build installers
 cd src-tauri && cargo test
 ```
+
+### Releasing
+
+1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
+2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. CI builds every installer and attaches them to a draft release. Review it on GitHub and publish. Versions below 1.0 are marked as pre-releases.
 
 The design system and copy rules are in [`docs/DESIGN.md`](docs/DESIGN.md); the roadmap is in [`docs/PLAN.md`](docs/PLAN.md).
 
