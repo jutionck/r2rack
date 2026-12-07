@@ -184,7 +184,7 @@ Nested radius: inner = outer − padding, never below 4. A `rounded-xl` menu wit
 | Drop overlay | 20 | "Drop to upload" over the file list |
 | Menu backdrop (click-outside catcher) | 40 | Upload and Download menus |
 | Menu / popover | 50 | Upload and Download menus |
-| Modal (backdrop + dialog) | 50 | Account form, upload confirmation |
+| Modal (backdrop + dialog) | 50 | Account form, destination picker, conflict confirmation |
 
 Anything that opens from a toolbar must sit above the drawer.
 
@@ -242,8 +242,9 @@ r2rack should feel like a desktop app. These are enforced globally in `src/index
 | `Field` + `inputClass` | Label 12px `fg-2`, input 32px, hint 12px `fg-3` |
 
 Other components:
-- `UploadConfirm` (`src/components/UploadConfirm.tsx`): asks before an upload replaces existing objects. Title names the count, a mono list shows the first few keys, buttons are Cancel (ghost), Skip existing (secondary, hidden when every file exists) and Replace (danger)
-- `ActionMenu` (in `Browser.tsx`): toolbar button with a menu of titled items and a one-line description each. The label hides on narrow lists; `compact` hides it until the list is wider, so the breadcrumb keeps room
+- `ConflictConfirm` (`src/components/ConflictConfirm.tsx`): asks before an upload, copy or move replaces existing objects. Title names the count, a mono list shows the first few keys, buttons are Cancel (ghost), Skip existing (secondary, hidden when every file exists) and Replace (danger)
+- `DestinationPicker` (`src/components/DestinationPicker.tsx`): modal for copy and move targets. Accounts and buckets on the left, folders of the chosen bucket on the right, an optional new folder name, and a footer that shows the target (account dot, name, mono path) with "Copy here"/"Move here" as the primary button. It says when data will stream through the computer (other account) and that a move deletes originals. With a single account it links to Accounts to add another
+- `ActionMenu` (in `Browser.tsx`): toolbar button with a menu of titled items and a one-line description each. The label hides on narrow lists; `compact` hides it until the list is wider, so the breadcrumb keeps room. Toolbar order: Filter, Copy or move (only with checked items), Upload, Download, Reload. Below a 672px list the breadcrumb takes its own row
 - Drop overlay: dashed `border-brand` box over the list with a single line naming the target folder in mono, and a spinner while files are checked
 
 Page-level pieces:

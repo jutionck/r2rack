@@ -29,7 +29,7 @@ src-tauri/src/
     queue.rs    – job queue global (concurrency limit, pause/cancel, retry w/ backoff)
     download.rs – folder sync (keeps structure) and ZIP mode (STORE, streaming)
     upload.rs   – single PUT up to 8 MiB, multipart above that (Content-MD5 on every request)
-    copy.rs     – same-account: CopyObject/UploadPartCopy; cross-account: stream GET→multipart PUT
+    copy.rs     – same account: CopyObject/UploadPartCopy; across accounts: stream GET→PUT/multipart, resuming the GET
   quota.rs      – usage per bucket/account, cached
   events.rs     – emit progress to the frontend (tauri::Emitter)
 src/ (React)
@@ -52,7 +52,7 @@ src/ (React)
 3. **Done.** Browser: all accounts → buckets → folders (virtualized list for thousands of objects).
 4. **Done.** Transfer queue + bulk download (folder and ZIP) with a progress UI.
 5. **Done.** Upload (drag and drop) + multipart; asks before replacing existing objects (Replace / Skip existing / Cancel).
-6. Copy/move between buckets and accounts.
+6. **Done.** Copy/move between buckets and accounts; server-side within one account, streamed between accounts, asks before replacing, a move deletes each original only after its copy succeeded.
 7. Quota dashboard (listing + optional GraphQL).
 8. Release: README (English only, by decision), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. Partly done: v0.1.0 is on GitHub Releases with installers for all three systems, English README with install guide and screenshots, disclaimer and MIT license. Still open: updater, code signing. macOS signing and notarization need an Apple Developer account ($99/year); without one, document the Gatekeeper workaround.
 
