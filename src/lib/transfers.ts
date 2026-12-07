@@ -7,10 +7,15 @@ import { isNetworkError, reportNetworkError } from "./network";
 export interface JobView extends Job {
   /** Smoothed bytes/second while running. */
   speed: number;
+  /** Cancel was clicked and the job hasn't stopped yet. */
+  canceling: boolean;
+  /** Set when the cancel request itself failed. */
+  cancelError?: string;
 }
 
 const jobs = new Map<string, JobView>();
 const samples = new Map<string, { t: number; bytes: number }>();
+const canceling = new Set<string>();
 let snapshot: JobView[] = [];
 const listeners = new Set<() => void>();
 
@@ -36,8 +41,25 @@ export function upsertJob(job: Job) {
     speed = 0;
   }
   samples.set(job.id, { t: now, bytes: job.bytesDone - job.bytesSkipped });
-  jobs.set(job.id, { ...job, speed });
+  if (isFinished(job)) canceling.delete(job.id);
+  jobs.set(job.id, { ...job, speed, canceling: canceling.has(job.id), cancelError: undefined });
   publish();
+}
+
+export async function cancelJob(id: string) {
+  const j = jobs.get(id);
+  if (!j || isFinished(j)) return;
+  canceling.add(id);
+  jobs.set(id, { ...j, canceling: true, cancelError: undefined });
+  publish();
+  try {
+    await api.cancelTransfer(id);
+  } catch (e) {
+    canceling.delete(id);
+    const cur = jobs.get(id);
+    if (cur) jobs.set(id, { ...cur, canceling: false, cancelError: `Could not cancel: ${String(e)}` });
+    publish();
+  }
 }
 
 let started = false;
@@ -54,6 +76,7 @@ export async function clearFinished() {
     if (isFinished(j)) {
       jobs.delete(id);
       samples.delete(id);
+      canceling.delete(id);
     }
   }
   publish();

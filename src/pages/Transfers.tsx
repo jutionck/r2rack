@@ -4,9 +4,9 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ChevronRight, File, FileArchive, FolderDown, FolderOpen, X } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
-import { api, type TransferStatus } from "../lib/api";
+import { type TransferStatus } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
-import { clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
+import { cancelJob, clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
 const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
@@ -83,7 +83,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
             </p>
             <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-2">
               <span className={cx("h-1.5 w-1.5 rounded-full", st.dot)} aria-hidden />
-              {st.label}
+              {job.canceling ? "Canceling" : st.label}
             </span>
           </div>
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-3">
@@ -118,6 +118,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
           )}
 
           {job.error && <p className="mt-2 text-xs text-danger-ink">{job.error}</p>}
+          {job.cancelError && <p className="mt-2 text-xs text-danger-ink">{job.cancelError}</p>}
           {job.failures.length > 0 && (
             <div className="mt-2">
               <button
@@ -149,8 +150,14 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
 
         <div className="flex w-28 shrink-0 items-center justify-end gap-1">
           {!finished && (
-            <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={() => api.cancelTransfer(job.id)}>
-              Cancel
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<X size={14} />}
+              loading={job.canceling}
+              onClick={() => cancelJob(job.id)}
+            >
+              {job.canceling ? "Canceling" : "Cancel"}
             </Button>
           )}
           {(job.status === "done" || (job.status === "error" && job.mode === "folder")) && (

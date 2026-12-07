@@ -548,6 +548,116 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Fake S3 endpoint that streams every object slowly (64 KiB per 50 ms).
+    async fn slow_server(size: usize) -> String {
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 8192];
+                    let mut req = Vec::new();
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        let n = sock.read(&mut buf).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        req.extend_from_slice(&buf[..n]);
+                    }
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nContent-Type: application/octet-stream\r\n\r\n");
+                    if sock.write_all(head.as_bytes()).await.is_err() {
+                        return;
+                    }
+                    let chunk = vec![1u8; 64 * 1024];
+                    let mut sent = 0;
+                    while sent < size {
+                        let n = chunk.len().min(size - sent);
+                        if sock.write_all(&chunk[..n]).await.is_err() {
+                            return;
+                        }
+                        sent += n;
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn test_ctx() -> Arc<JobCtx> {
+        let job = super::super::Job {
+            id: "t".into(),
+            mode: Mode::Zip,
+            label: String::new(),
+            account_id: String::new(),
+            account_name: String::new(),
+            bucket: "b".into(),
+            dest: String::new(),
+            status: Status::Running,
+            files_total: 0,
+            files_done: 0,
+            files_skipped: 0,
+            files_failed: 0,
+            bytes_total: 0,
+            bytes_done: 0,
+            bytes_skipped: 0,
+            error: None,
+            failures: Vec::new(),
+            created_at: 0,
+            finished_at: None,
+        };
+        Arc::new(JobCtx {
+            id: "t".into(),
+            job: std::sync::Mutex::new(job),
+            cancel: std::sync::atomic::AtomicBool::new(false),
+            dirty: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+
+    #[tokio::test]
+    async fn zip_cancel_stops_quickly() {
+        let size = 20 * 1024 * 1024;
+        let url = slow_server(size).await;
+        let conf = aws_sdk_s3::Config::builder()
+            .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
+            .region(aws_sdk_s3::config::Region::new("auto"))
+            .endpoint_url(url)
+            .credentials_provider(aws_credential_types::Credentials::new("k", "s", None, None, "t"))
+            .force_path_style(true)
+            .build();
+        let client = Client::from_conf(conf);
+        let entries: Vec<Entry> = (0..3)
+            .map(|i| Entry {
+                key: format!("f{i}.bin"),
+                parts: vec![format!("f{i}.bin")],
+                size: size as u64,
+                etag: None,
+                modified: None,
+            })
+            .collect();
+        let dir = std::env::temp_dir().join(format!("r2rack-cancel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("out.zip");
+        let ctx = test_ctx();
+        let c2 = ctx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            c2.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let started = Instant::now();
+        let r = run_zip(&ctx, &client, Arc::new(Semaphore::new(6)), "b", entries, &dest).await;
+        let took = started.elapsed();
+        let done = ctx.snapshot().bytes_done;
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(r.is_ok(), "{r:?}");
+        assert!(done > 0, "nothing downloaded before cancel");
+        assert!(took < Duration::from_secs(3), "cancel took {took:?}, {done} bytes");
+        assert!(left.is_empty(), "left behind: {left:?}");
+    }
+
     /// Same writer usage as `run_zip`; the archive must pass `unzip -t`.
     #[tokio::test]
     async fn streamed_store_zip_is_valid() {

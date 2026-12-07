@@ -5,7 +5,7 @@ import { Button, IconButton, Notice, ProgressBar, Spinner } from "./ui";
 import { api, errorMessage, type ObjectMeta, type TextPreview } from "../lib/api";
 import { downloadFile } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
-import { useJob } from "../lib/transfers";
+import { cancelJob, useJob } from "../lib/transfers";
 
 type Kind = "image" | "video" | "audio" | "pdf" | "text" | "none";
 
@@ -116,8 +116,8 @@ export default function FileDetail({
                 <span>
                   {formatBytes(job.bytesDone)} / {formatBytes(job.bytesTotal)}
                 </span>
-                <Button size="sm" variant="ghost" onClick={() => api.cancelTransfer(job.id)}>
-                  Cancel
+                <Button size="sm" variant="ghost" loading={job.canceling} onClick={() => cancelJob(job.id)}>
+                  {job.canceling ? "Canceling" : "Cancel"}
                 </Button>
               </div>
             </div>
@@ -143,6 +143,7 @@ export default function FileDetail({
           )}
           {(dlError || job?.status === "error") && <Notice tone="error">{dlError ?? job?.error}</Notice>}
           {job?.status === "canceled" && <Notice>Download canceled</Notice>}
+          {job?.cancelError && <Notice tone="error">{job.cancelError}</Notice>}
         </div>
 
         {/* Metadata */}
