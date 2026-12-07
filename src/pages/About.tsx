@@ -7,7 +7,7 @@ import { Mark } from "../components/Sidebar";
 import { Button } from "../components/ui";
 import { DEVELOPER, ISSUES_URL, REPO, REPO_URL, TRAKTEER_URL, useRepoStats } from "../lib/project";
 
-const n = (v: number) => v.toLocaleString("id-ID");
+const n = (v: number) => v.toLocaleString("en-US");
 
 export default function About() {
   const [version, setVersion] = useState("");
@@ -19,7 +19,7 @@ export default function About() {
 
   return (
     <>
-      <PageHeader title="Tentang" />
+      <PageHeader title="About" />
       <section className="grid max-w-5xl items-start gap-4 p-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* The app */}
         <div className="card p-6">
@@ -28,13 +28,13 @@ export default function About() {
             <div>
               <h2 className="text-lg font-medium">r2rack</h2>
               <p className="font-mono text-xs text-fg-3">
-                {version && `Versi ${version} · `}Lisensi MIT
+                {version && `Version ${version} · `}MIT license
               </p>
             </div>
           </div>
           <p className="mt-4 max-w-xl text-sm text-fg-2">
-            Aplikasi desktop open source untuk mengelola banyak akun Cloudflare R2 lewat API token. Kredensial tersimpan
-            di keychain perangkat ini, dan file diunduh langsung dari R2.
+            An open-source desktop app for managing many Cloudflare R2 accounts with API tokens. Credentials are
+            stored in this device's keychain, and files download directly from R2.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-raised px-4 py-3 ring-1 ring-line">
@@ -46,35 +46,35 @@ export default function About() {
                   <p className="mt-0.5 flex items-center gap-3 text-xs text-fg-2 tabular-nums">
                     <span className="flex items-center gap-1" title="Star">
                       <Star size={14} className="text-fg-3" />
-                      {n(stats.stars)} star
+                      {n(stats.stars)} stars
                     </span>
                     <span className="flex items-center gap-1" title="Fork">
                       <GitFork size={14} className="text-fg-3" />
-                      {n(stats.forks)} fork
+                      {n(stats.forks)} forks
                     </span>
                   </p>
                 )}
               </div>
             </div>
             <Button icon={<ArrowUpRight size={16} />} onClick={() => openUrl(REPO_URL)}>
-              Buka di GitHub
+              Open on GitHub
             </Button>
           </div>
 
           <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-xs text-fg-3">
             <button className="flex items-center gap-1 hover:text-fg" onClick={() => openUrl(ISSUES_URL)}>
-              Laporkan masalah
+              Report an issue
               <ArrowUpRight size={14} />
             </button>
-            <span>Dibuat dengan Tauri, React dan Rust</span>
-            <span>Tidak berafiliasi dengan Cloudflare</span>
+            <span>Built with Tauri, React and Rust</span>
+            <span>Not affiliated with Cloudflare</span>
           </div>
         </div>
 
         <div className="space-y-4">
           {/* Developer */}
           <div className="card p-5">
-            <p className="text-xs text-fg-3">Pengembang</p>
+            <p className="text-xs text-fg-3">Developer</p>
             <p className="mt-2 text-base font-medium">{DEVELOPER.name}</p>
             <button
               className="mt-0.5 flex items-center gap-1 font-mono text-xs text-fg-2 hover:text-fg"
@@ -87,10 +87,10 @@ export default function About() {
 
           {/* Support */}
           <div className="card p-5">
-            <p className="text-xs text-fg-3">Dukung pengembangan</p>
+            <p className="text-xs text-fg-3">Support development</p>
             <p className="mt-2 text-sm text-fg-2">
-              r2rack gratis dan open source. Kalau aplikasi ini membantu pekerjaanmu, kamu bisa mentraktir pengembangnya
-              lewat Trakteer.
+              r2rack is free and open source. If it helps your work, you can buy the developer a coffee on
+              Trakteer.
             </p>
             <Button
               variant="primary"
@@ -98,7 +98,7 @@ export default function About() {
               icon={<Coffee size={16} />}
               onClick={() => openUrl(TRAKTEER_URL)}
             >
-              Traktir di Trakteer
+              Support on Trakteer
             </Button>
           </div>
         </div>

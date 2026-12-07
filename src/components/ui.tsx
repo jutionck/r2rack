@@ -147,7 +147,7 @@ export function Notice({
       <div className="min-w-0 flex-1 whitespace-pre-line">{children}</div>
       {action}
       {onClose && (
-        <button onClick={onClose} aria-label="Tutup" className="-my-0.5 shrink-0 rounded opacity-60 hover:opacity-100">
+        <button onClick={onClose} aria-label="Close" className="-my-0.5 shrink-0 rounded opacity-60 hover:opacity-100">
           <X size={14} />
         </button>
       )}

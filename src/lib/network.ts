@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 export type NetState = "online" | "offline" | "unstable";
 
 /** Messages produced by r2_client::classify / transfer for network failures. */
-const NETWORK_ERROR = /gagal terhubung|timeout|koneksi terputus|dispatch failure|connection/i;
+const NETWORK_ERROR = /could not reach|timed out|timeout|connection lost|dispatch failure|connection/i;
 
 let online = typeof navigator === "undefined" ? true : navigator.onLine;
 let unstableUntil = 0;

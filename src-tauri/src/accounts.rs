@@ -89,18 +89,18 @@ fn clean(input: AccountInput) -> AppResult<Clean> {
     let color = input.color.trim().to_string();
 
     if name.is_empty() || name.chars().count() > 64 {
-        return Err(AppError::Invalid("Nama akun wajib diisi, maksimal 64 karakter".into()));
+        return Err(AppError::Invalid("Account name is required, up to 64 characters".into()));
     }
     if account_id.len() != 32 || !is_hex(&account_id) {
         return Err(AppError::Invalid(
-            "Account ID harus 32 karakter hex, lihat di dashboard Cloudflare → R2".into(),
+            "Account ID must be 32 hex characters, see the Cloudflare dashboard under R2".into(),
         ));
     }
     if access_key_id.is_empty() || access_key_id.len() > 128 {
-        return Err(AppError::Invalid("Access Key ID wajib diisi".into()));
+        return Err(AppError::Invalid("Access Key ID is required".into()));
     }
     if !(color.len() == 7 && color.starts_with('#') && is_hex(&color[1..])) {
-        return Err(AppError::Invalid("Warna tidak valid".into()));
+        return Err(AppError::Invalid("Invalid color".into()));
     }
 
     let mut buckets: Vec<String> = Vec::new();
@@ -110,7 +110,7 @@ fn clean(input: AccountInput) -> AppResult<Clean> {
             continue;
         }
         if !valid_bucket(&b) {
-            return Err(AppError::Invalid(format!("Nama bucket tidak valid: {b}")));
+            return Err(AppError::Invalid(format!("Invalid bucket name: {b}")));
         }
         buckets.push(b);
     }
@@ -211,7 +211,7 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
             TestResult {
                 ok: true,
                 mode: Some("all"),
-                message: format!("Terhubung, {} bucket ditemukan", buckets.len()),
+                message: format!("Connected, {} found", crate::error::count(buckets.len() as u64, "bucket")),
                 buckets,
             }
         }
@@ -225,9 +225,9 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
                     ok: false,
                     mode: None,
                     buckets: vec![],
-                    message: "Kredensial valid, tapi token tidak boleh melihat daftar bucket \
-                              (token bucket-scoped). Gunakan token \"Admin Read\" atau \"Admin Read & Write\", \
-                              atau isi nama bucket secara manual."
+                    message: "Credentials are valid, but this token can't list buckets \
+                              (bucket-scoped token). Use an \"Admin Read\" or \"Admin Read & Write\" token, \
+                              or enter the bucket names manually."
                         .into(),
                 };
             }
@@ -244,8 +244,8 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
                     mode: Some("scoped"),
                     buckets: manual_buckets.to_vec(),
                     message: format!(
-                        "Terhubung dengan token bucket-scoped, {} bucket bisa diakses",
-                        manual_buckets.len()
+                        "Connected with a bucket-scoped token, {} accessible",
+                        crate::error::count(manual_buckets.len() as u64, "bucket")
                     ),
                 }
             } else {
@@ -277,7 +277,7 @@ pub async fn create_account(app: AppHandle, input: AccountInput) -> AppResult<Ac
         let secret = c
             .secret
             .as_deref()
-            .ok_or_else(|| AppError::Invalid("Secret Access Key wajib diisi".into()))?;
+            .ok_or_else(|| AppError::Invalid("Secret Access Key is required".into()))?;
         let id = uuid::Uuid::new_v4().to_string();
         secrets::set(&id, secret)?;
         let state = app.state::<AppState>();
@@ -330,7 +330,7 @@ pub async fn test_connection(
     let secret = match (c.secret.clone(), id) {
         (Some(s), _) => s,
         (None, Some(id)) => blocking(move || secrets::get(&id)).await?,
-        (None, None) => return Err(AppError::Invalid("Secret Access Key wajib diisi".into())),
+        (None, None) => return Err(AppError::Invalid("Secret Access Key is required".into())),
     };
     let client = r2_client::build(&c.account_id, &c.access_key_id, &secret);
     Ok(run_test(&client, &c.buckets).await)
@@ -367,7 +367,7 @@ mod tests {
 
     fn input(secret: Option<&str>) -> AccountInput {
         AccountInput {
-            name: "  Akun Utama ".into(),
+            name: "  Main Account ".into(),
             account_id: "0123456789ABCDEF0123456789abcdef".into(),
             access_key_id: "AKID".into(),
             secret_access_key: secret.map(Into::into),
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn clean_normalizes() {
         let c = clean(input(Some(" s3cr3t "))).unwrap();
-        assert_eq!(c.name, "Akun Utama");
+        assert_eq!(c.name, "Main Account");
         assert_eq!(c.account_id, "0123456789abcdef0123456789abcdef");
         assert_eq!(c.secret.as_deref(), Some("s3cr3t"));
         assert_eq!(c.buckets, vec!["media", "backup-01"]);

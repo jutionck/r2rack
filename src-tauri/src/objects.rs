@@ -104,10 +104,10 @@ pub async fn preview_text(app: AppHandle, id: String, bucket: String, key: Strin
         .body
         .collect()
         .await
-        .map_err(|e| AppError::Other(format!("Gagal membaca isi file: {e}")))?
+        .map_err(|e| AppError::Other(format!("Could not read the file: {e}")))?
         .into_bytes();
     if bytes.iter().take(8192).any(|&b| b == 0) {
-        return Err(AppError::Other("File biner, tidak bisa ditampilkan sebagai teks".into()));
+        return Err(AppError::Other("Binary file, can't be shown as text".into()));
     }
     Ok(TextPreview {
         text: String::from_utf8_lossy(&bytes).into_owned(),

@@ -5,29 +5,29 @@ import { ChevronRight, File, FileArchive, FolderDown, FolderOpen, X } from "luci
 import PageHeader from "../components/PageHeader";
 import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
 import { api, type TransferStatus } from "../lib/api";
-import { formatBytes } from "../lib/format";
+import { count, formatBytes } from "../lib/format";
 import { clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
 const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
-  queued: { label: "Menunggu giliran", dot: "bg-fg-3/50" },
-  listing: { label: "Mendata file", dot: "bg-brand" },
-  running: { label: "Mengunduh", dot: "bg-brand" },
-  done: { label: "Selesai", dot: "bg-ok" },
-  error: { label: "Gagal", dot: "bg-danger" },
-  canceled: { label: "Dibatalkan", dot: "bg-fg-3/50" },
+  queued: { label: "Queued", dot: "bg-fg-3/50" },
+  listing: { label: "Listing files", dot: "bg-brand" },
+  running: { label: "Downloading", dot: "bg-brand" },
+  done: { label: "Done", dot: "bg-ok" },
+  error: { label: "Failed", dot: "bg-danger" },
+  canceled: { label: "Canceled", dot: "bg-fg-3/50" },
 };
 
 const MODE_ICON = { file: File, folder: FolderDown, zip: FileArchive };
 
 function formatEta(seconds: number) {
   if (!isFinite(seconds) || seconds <= 0) return "";
-  if (seconds < 60) return `${Math.ceil(seconds)} dtk lagi`;
-  if (seconds < 3600) return `${Math.ceil(seconds / 60)} mnt lagi`;
-  return `${(seconds / 3600).toFixed(1)} jam lagi`;
+  if (seconds < 60) return `${Math.ceil(seconds)} s left`;
+  if (seconds < 3600) return `${Math.ceil(seconds / 60)} min left`;
+  return `${(seconds / 3600).toFixed(1)} h left`;
 }
 
-const n = (v: number) => v.toLocaleString("id-ID");
+const n = (v: number) => v.toLocaleString("en-US");
 
 export default function Transfers() {
   const jobs = useTransfers();
@@ -38,17 +38,17 @@ export default function Transfers() {
   return (
     <>
       <PageHeader
-        title="Transfer"
-        actions={hasFinished && <Button onClick={clearFinished}>Bersihkan yang selesai</Button>}
+        title="Transfers"
+        actions={hasFinished && <Button onClick={clearFinished}>Clear finished</Button>}
       />
       <section className="p-8">
         {jobs.length === 0 ? (
-          <EmptyState title="Belum ada transfer">
-            Pilih file atau folder di{" "}
+          <EmptyState title="No transfers yet">
+            Select files or folders in{" "}
             <Link to="/browser" className="font-medium text-brand-ink hover:underline">
               Browser
             </Link>
-            , lalu klik Download. Transfer berjalan di latar belakang selama aplikasi terbuka
+            , then click Download. Transfers run in the background while the app is open
           </EmptyState>
         ) : (
           <ul className="card divide-y divide-line overflow-hidden">
@@ -105,10 +105,10 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                   `${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`,
                   job.mode !== "file" &&
                     (job.status === "listing"
-                      ? `${n(job.filesTotal)} file ditemukan`
-                      : `${n(processed)} / ${n(job.filesTotal)} file`),
-                  job.filesSkipped > 0 && `${n(job.filesSkipped)} dilewati karena sudah sama`,
-                  job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/dtk`,
+                      ? `${count(job.filesTotal, "file")} found`
+                      : `${n(processed)} / ${count(job.filesTotal, "file")}`),
+                  job.filesSkipped > 0 && `${n(job.filesSkipped)} skipped, already up to date`,
+                  job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
                   job.status === "running" && eta,
                 ]
                   .filter(Boolean)
@@ -129,7 +129,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                   size={14}
                   className={cx("transition-transform duration-150 ease-out", showFailures && "rotate-90")}
                 />
-                File yang gagal
+                Failed files
               </button>
               {showFailures && (
                 <ul className="animate-fade mt-2 max-h-40 space-y-1 overflow-auto rounded-lg bg-sunken p-3 font-mono text-xs text-fg-2 select-text">
@@ -139,7 +139,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                     </li>
                   ))}
                   {job.filesFailed > job.failures.length && (
-                    <li className="text-fg-3">dan {n(job.filesFailed - job.failures.length)} lainnya</li>
+                    <li className="text-fg-3">and {n(job.filesFailed - job.failures.length)} more</li>
                   )}
                 </ul>
               )}
@@ -150,12 +150,12 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
         <div className="flex w-28 shrink-0 items-center justify-end gap-1">
           {!finished && (
             <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={() => api.cancelTransfer(job.id)}>
-              Batal
+              Cancel
             </Button>
           )}
           {(job.status === "done" || (job.status === "error" && job.mode === "folder")) && (
             <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => revealItemInDir(job.dest)}>
-              Tampilkan
+              Show
             </Button>
           )}
         </div>

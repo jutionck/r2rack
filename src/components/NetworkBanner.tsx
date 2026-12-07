@@ -14,11 +14,11 @@ export default function NetworkBanner() {
       }`}
     >
       <WifiOff size={14} className="shrink-0" />
-      <span className="shrink-0 font-medium whitespace-nowrap">{offline ? "Tidak ada koneksi internet" : "Koneksi ke R2 tidak stabil"}</span>
+      <span className="shrink-0 font-medium whitespace-nowrap">{offline ? "No internet connection" : "Connection to R2 is unstable"}</span>
       <span className="min-w-0 truncate opacity-80">
         {offline
-          ? "r2rack butuh internet untuk mengakses R2. Transfer yang berjalan akan gagal sampai koneksi kembali"
-          : "Beberapa permintaan gagal atau timeout. Transfer dicoba ulang otomatis, cek jaringan bila terus berulang"}
+          ? "r2rack needs internet to reach R2. Running transfers will fail until the connection is back"
+          : "Some requests failed or timed out. Transfers retry automatically; check your network if this keeps happening"}
       </span>
     </div>
   );

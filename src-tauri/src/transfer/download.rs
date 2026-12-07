@@ -62,11 +62,11 @@ where
 }
 
 fn io_fail(e: std::io::Error) -> Fail {
-    Fail::Fatal(format!("Gagal menulis file: {e}"))
+    Fail::Fatal(format!("Could not write the file: {e}"))
 }
 
 fn io_err(e: std::io::Error) -> AppError {
-    AppError::Other(format!("Gagal menulis file: {e}"))
+    AppError::Other(format!("Could not write the file: {e}"))
 }
 
 /// Temp file next to the target. The random part keeps it from colliding with a real
@@ -114,11 +114,11 @@ async fn next_chunk(ctx: &JobCtx, body: &mut ByteStream) -> Result<Option<Bytes>
             return Err(Fail::Canceled);
         }
         match tokio::time::timeout(POLL, body.try_next()).await {
-            Ok(r) => return r.map_err(|e| Fail::Retryable(format!("Koneksi terputus: {e}"))),
+            Ok(r) => return r.map_err(|e| Fail::Retryable(format!("Connection lost: {e}"))),
             Err(_) => {
                 idle += POLL;
                 if idle >= STALL {
-                    return Err(Fail::Retryable("Koneksi terputus, tidak ada data selama 30 detik".into()));
+                    return Err(Fail::Retryable("Connection lost, no data for 30 seconds".into()));
                 }
             }
         }
@@ -141,7 +141,7 @@ pub async fn run(
         return Ok(());
     }
     if entries.is_empty() {
-        return Err(AppError::Other("Tidak ada file untuk diunduh".into()));
+        return Err(AppError::Other("No files to download".into()));
     }
     ctx.update(|j| j.status = Status::Running);
     let dest = Path::new(&req.dest);
@@ -385,7 +385,7 @@ async fn run_zip(
     let part = part_path(dest);
     let file = create_part(&part).await.map_err(io_err)?;
     let mut zip = ZipFileWriter::with_tokio(file);
-    let zip_err = |e: async_zip::error::ZipError| AppError::Other(format!("Gagal menulis ZIP: {e}"));
+    let zip_err = |e: async_zip::error::ZipError| AppError::Other(format!("Could not write the ZIP: {e}"));
 
     let written: AppResult<()> = async {
         for e in &entries {
@@ -455,7 +455,7 @@ async fn run_zip(
                     Ok(Some(chunk)) => {
                         w.write_all(&chunk)
                             .await
-                            .map_err(|err| AppError::Other(format!("Gagal menulis ZIP: {err}")))?;
+                            .map_err(|err| AppError::Other(format!("Could not write the ZIP: {err}")))?;
                         written += chunk.len() as u64;
                         ctx.add_bytes(chunk.len() as i64);
                     }
@@ -556,7 +556,7 @@ mod tests {
         let path = dir.join("out.zip");
         let file = tokio::fs::File::create(&path).await.unwrap();
         let mut zip = ZipFileWriter::with_tokio(file);
-        for (name, data) in [("a.txt", &b"hello"[..]), ("folder/sub/b.bin", &[7u8; 70_000][..]), ("kosong.txt", &b""[..])] {
+        for (name, data) in [("a.txt", &b"hello"[..]), ("folder/sub/b.bin", &[7u8; 70_000][..]), ("empty.txt", &b""[..])] {
             let entry = ZipEntryBuilder::new(name.to_string().into(), Compression::Stored)
                 .last_modification_date(zip_date(1_709_214_330_000));
             let mut w = zip.write_entry_stream(entry).await.unwrap();

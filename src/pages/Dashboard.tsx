@@ -6,11 +6,11 @@ import AccountForm from "../components/AccountForm";
 import Welcome from "../components/Welcome";
 import { AccountAvatar, AccountDot, Button, Notice, ProgressBar, Spinner, cx } from "../components/ui";
 import { bucketCache, session } from "../lib/browseCache";
-import { formatBytes } from "../lib/format";
+import { count, formatBytes } from "../lib/format";
 import { isFinished, useTransfers } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
-const n = (v: number) => v.toLocaleString("id-ID");
+const n = (v: number) => v.toLocaleString("en-US");
 
 export default function Dashboard() {
   const { accounts, loading, error, reload } = useAccounts();
@@ -35,7 +35,7 @@ export default function Dashboard() {
         actions={
           accounts.length > 0 && (
             <Button icon={<Plus size={16} />} onClick={() => setAdding(true)}>
-              Tambah akun
+              Add account
             </Button>
           )
         }
@@ -43,34 +43,34 @@ export default function Dashboard() {
       <section className="space-y-8 p-8">
         {error && <Notice tone="error">{error}</Notice>}
         {loading ? (
-          <Spinner label="Memuat akun" />
+          <Spinner label="Loading accounts" />
         ) : accounts.length === 0 ? (
           <Welcome onAddAccount={() => setAdding(true)} />
         ) : (
           <>
             {/* Figures */}
             <div className="grid grid-cols-3 gap-4">
-              <Stat label="Akun terhubung" value={n(accounts.length)} note={knownBuckets ? `${n(knownBuckets)} bucket sudah dibuka` : "Buka akun untuk melihat bucket"} />
+              <Stat label="Connected accounts" value={n(accounts.length)} note={knownBuckets ? `${count(knownBuckets, "bucket")} loaded` : "Open an account to see its buckets"} />
               <Stat
-                label="Transfer aktif"
+                label="Active transfers"
                 value={n(active)}
-                note={active ? "Berjalan di latar belakang" : "Tidak ada yang berjalan"}
+                note={active ? "Running in the background" : "Nothing running"}
                 accent={active > 0}
               />
-              <Stat label="Diunduh sesi ini" value={formatBytes(downloaded)} note={`${n(jobs.length)} transfer sejak aplikasi dibuka`} />
+              <Stat label="Downloaded this session" value={formatBytes(downloaded)} note={`${count(jobs.length, "transfer")} since the app opened`} />
             </div>
 
             {/* Accounts */}
             <div>
-              <SectionTitle title="Akun" />
+              <SectionTitle title="Accounts" />
               <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
                 {accounts.map((a) => {
                   const cached = bucketCache.get(a.id);
                   const bucketInfo = cached
-                    ? `${n(cached.buckets.length)} bucket`
+                    ? count(cached.buckets.length, "bucket")
                     : a.buckets.length
-                      ? `${n(a.buckets.length)} bucket diisi manual`
-                      : "Semua bucket dari token";
+                      ? `${count(a.buckets.length, "bucket")}, set manually`
+                      : "All buckets from token";
                   return (
                     <button
                       key={a.id}
@@ -87,7 +87,7 @@ export default function Dashboard() {
                       <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs text-fg-2">
                         <span className="min-w-0 truncate tabular-nums">{bucketInfo}</span>
                         <span className="flex shrink-0 items-center gap-0.5 text-fg-3 transition-colors duration-150 group-hover:text-brand-ink">
-                          Buka di Browser
+                          Open in Browser
                           <ChevronRight size={14} />
                         </span>
                       </div>
@@ -101,10 +101,10 @@ export default function Dashboard() {
             {jobs.length > 0 && (
               <div>
                 <SectionTitle
-                  title="Transfer terbaru"
+                  title="Recent transfers"
                   action={
                     <Link to="/transfers" className="text-xs font-medium text-brand-ink hover:underline">
-                      Lihat semua
+                      View all
                     </Link>
                   }
                 />
@@ -132,11 +132,11 @@ export default function Dashboard() {
                           )}
                         >
                           {j.status === "error"
-                            ? "Gagal"
+                            ? "Failed"
                             : j.status === "canceled"
-                              ? "Dibatalkan"
+                              ? "Canceled"
                               : j.status === "queued"
-                                ? "Menunggu"
+                                ? "Queued"
                                 : `${Math.round(ratio * 100)}%`}
                         </span>
                       </li>

@@ -50,7 +50,7 @@ impl ClientCache {
     }
 }
 
-/// Classified S3 failure, with a user-facing (Indonesian) explanation.
+/// Classified S3 failure, with a user-facing explanation.
 pub struct S3Failure {
     pub code: Option<String>,
     pub message: String,
@@ -69,18 +69,18 @@ where
 {
     let code = err.code().map(str::to_string);
     let message = match code.as_deref() {
-        Some("InvalidAccessKeyId") => "Access Key ID tidak dikenal oleh akun ini".into(),
-        Some("SignatureDoesNotMatch") => "Secret Access Key salah".into(),
-        Some("AccessDenied") => "Akses ditolak, token tidak punya izin untuk operasi ini".into(),
-        Some("NoSuchBucket") => "Bucket tidak ditemukan".into(),
+        Some("InvalidAccessKeyId") => "Access Key ID is not known to this account".into(),
+        Some("SignatureDoesNotMatch") => "Wrong Secret Access Key".into(),
+        Some("AccessDenied") => "Access denied, the token lacks permission for this operation".into(),
+        Some("NoSuchBucket") => "Bucket not found".into(),
         Some("InvalidArgument") | Some("Unauthorized") => {
-            "Kredensial ditolak. Periksa Account ID, Access Key ID, dan Secret.".into()
+            "Credentials rejected. Check the Account ID, Access Key ID and Secret.".into()
         }
         Some(c) => format!("{c}: {}", err.message().unwrap_or("")),
         None => match err {
-            SdkError::TimeoutError(_) => "Koneksi timeout. Periksa koneksi internet dan Account ID.".into(),
+            SdkError::TimeoutError(_) => "Connection timed out. Check your internet connection and the Account ID.".into(),
             SdkError::DispatchFailure(_) => {
-                "Gagal terhubung ke endpoint R2. Periksa koneksi internet dan Account ID.".into()
+                "Could not reach the R2 endpoint. Check your internet connection and the Account ID.".into()
             }
             _ => format!("{}", DisplayErrorContext(err)),
         },

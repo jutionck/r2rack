@@ -86,7 +86,7 @@ export default function FileDetail({
         >
           {name}
         </p>
-        <IconButton label="Tutup panel" onClick={onClose}>
+        <IconButton label="Close panel" onClick={onClose}>
           <X size={16} />
         </IconButton>
       </div>
@@ -117,7 +117,7 @@ export default function FileDetail({
                   {formatBytes(job.bytesDone)} / {formatBytes(job.bytesTotal)}
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => api.cancelTransfer(job.id)}>
-                  Batal
+                  Cancel
                 </Button>
               </div>
             </div>
@@ -134,15 +134,15 @@ export default function FileDetail({
                   onClick={() => revealItemInDir(job.dest)}
                   className="flex shrink-0 items-center gap-1 font-medium hover:underline"
                 >
-                  <FolderOpen size={14} /> Tampilkan
+                  <FolderOpen size={14} /> Show
                 </button>
               }
             >
-              Tersimpan
+              Saved
             </Notice>
           )}
           {(dlError || job?.status === "error") && <Notice tone="error">{dlError ?? job?.error}</Notice>}
-          {job?.status === "canceled" && <Notice>Download dibatalkan</Notice>}
+          {job?.status === "canceled" && <Notice>Download canceled</Notice>}
         </div>
 
         {/* Metadata */}
@@ -150,7 +150,7 @@ export default function FileDetail({
           <Meta label="Key">
             <span className="flex items-start gap-1.5">
               <span className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere] select-text">{objectKey}</span>
-              <IconButton size="sm" label={copied ? "Tersalin" : "Salin key"} onClick={copyKey} className="-mt-1">
+              <IconButton size="sm" label={copied ? "Copied" : "Copy key"} onClick={copyKey} className="-mt-1">
                 {copied ? <Check size={14} className="text-ok-ink" /> : <Copy size={14} />}
               </IconButton>
             </span>
@@ -158,16 +158,16 @@ export default function FileDetail({
           <Meta label="Bucket">{bucket}</Meta>
           {meta && (
             <>
-              <Meta label="Ukuran">
+              <Meta label="Size">
                 <span className="tabular-nums">
                   {formatBytes(meta.size)}{" "}
-                  <span className="text-fg-3">({meta.size.toLocaleString("id-ID")} byte)</span>
+                  <span className="text-fg-3">({meta.size.toLocaleString("en-US")} bytes)</span>
                 </span>
               </Meta>
-              <Meta label="Tipe">
+              <Meta label="Type">
                 <span className="font-mono">{meta.contentType ?? "—"}</span>
               </Meta>
-              <Meta label="Diubah">
+              <Meta label="Modified">
                 <span className="tabular-nums">{formatDate(meta.lastModified)}</span>
               </Meta>
               <Meta label="ETag">
@@ -222,7 +222,7 @@ function Preview({
   }, [kind, accountId, bucket, objectKey]);
 
   if (kind === "none") {
-    return <p className="px-6 py-10 text-center text-xs text-fg-3">Preview tidak tersedia untuk tipe file ini</p>;
+    return <p className="px-6 py-10 text-center text-xs text-fg-3">No preview for this file type</p>;
   }
   if (error) {
     return (
@@ -256,7 +256,7 @@ function Preview({
           </pre>
           {text!.truncated && (
             <p className="border-t border-line px-3 py-2 text-xs text-fg-3">
-              Hanya 256 KB pertama yang ditampilkan
+              Showing the first 256 KB only
             </p>
           )}
         </div>

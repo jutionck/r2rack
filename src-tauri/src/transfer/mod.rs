@@ -196,16 +196,16 @@ pub async fn pick_destination(
     let picked = tauri::async_runtime::spawn_blocking(move || {
         let d = dialog_app.dialog().file();
         match kind {
-            PickKind::Folder => d.set_title("Pilih folder tujuan").blocking_pick_folder(),
+            PickKind::Folder => d.set_title("Choose a destination folder").blocking_pick_folder(),
             PickKind::File => {
-                let d = d.set_title("Simpan file");
+                let d = d.set_title("Save file");
                 match default_name {
                     Some(n) => d.set_file_name(n).blocking_save_file(),
                     None => d.blocking_save_file(),
                 }
             }
             PickKind::Zip => d
-                .set_title("Simpan sebagai ZIP")
+                .set_title("Save as ZIP")
                 .add_filter("ZIP", &["zip"])
                 .set_file_name(default_name.unwrap_or_else(|| "download.zip".into()))
                 .blocking_save_file(),
@@ -227,13 +227,13 @@ pub async fn enqueue_download(
     req: DownloadRequest,
 ) -> AppResult<Job> {
     if req.selections.is_empty() {
-        return Err(AppError::Invalid("Tidak ada yang dipilih".into()));
+        return Err(AppError::Invalid("Nothing selected".into()));
     }
     if req.mode == Mode::File && (req.selections.len() != 1 || req.selections[0].ends_with('/')) {
-        return Err(AppError::Invalid("Mode file hanya untuk satu objek".into()));
+        return Err(AppError::Invalid("File mode takes exactly one object".into()));
     }
     if !transfers.picked.lock().unwrap().remove(&req.dest) {
-        return Err(AppError::Invalid("Pilih tujuan download lewat dialog".into()));
+        return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
     }
     let (acc, client) = account_client(app.clone(), req.account_id.clone()).await?;
 
@@ -283,7 +283,7 @@ pub async fn enqueue_download(
                     Status::Error
                 }
                 Ok(()) if j.files_failed > 0 => {
-                    j.error = Some(format!("{} file gagal diunduh", j.files_failed));
+                    j.error = Some(format!("{} failed to download", crate::error::count(j.files_failed, "file")));
                     Status::Error
                 }
                 Ok(()) => Status::Done,

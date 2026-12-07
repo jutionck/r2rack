@@ -8,9 +8,9 @@ import { useActiveCount } from "../lib/transfers";
 const items = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/browser", label: "Browser", icon: FolderTree },
-  { to: "/transfers", label: "Transfer", icon: ArrowDownUp },
-  { to: "/accounts", label: "Akun", icon: KeyRound },
-  { to: "/about", label: "Tentang", icon: Info },
+  { to: "/transfers", label: "Transfers", icon: ArrowDownUp },
+  { to: "/accounts", label: "Accounts", icon: KeyRound },
+  { to: "/about", label: "About", icon: Info },
 ];
 
 /** Logo mark: two shelves on an orange tile — buckets stacked on a rack. */
@@ -25,15 +25,15 @@ export function Mark({ size = 18 }: { size?: number }) {
 }
 
 const THEMES: { value: ThemePref; label: string; icon: typeof Sun }[] = [
-  { value: "system", label: "Ikuti sistem", icon: Monitor },
-  { value: "light", label: "Terang", icon: Sun },
-  { value: "dark", label: "Gelap", icon: Moon },
+  { value: "system", label: "Match system", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
 ];
 
 function ThemeSwitch() {
   const theme = useTheme();
   return (
-    <div role="radiogroup" aria-label="Tema" className="flex rounded-lg bg-white/5 p-0.5">
+    <div role="radiogroup" aria-label="Theme" className="flex rounded-lg bg-white/5 p-0.5">
       {THEMES.map(({ value, label, icon: Icon }) => {
         const on = theme === value;
         return (
@@ -59,7 +59,7 @@ function ThemeSwitch() {
 export default function Sidebar() {
   const activeTransfers = useActiveCount();
   const net = useNetwork();
-  const netLabel = { online: "Terhubung", offline: "Offline", unstable: "Koneksi tidak stabil" }[net];
+  const netLabel = { online: "Online", offline: "Offline", unstable: "Unstable connection" }[net];
   const netDot = { online: "bg-ok", offline: "bg-danger", unstable: "bg-brand" }[net];
 
   return (
@@ -95,7 +95,7 @@ export default function Sidebar() {
                 {to === "/transfers" && activeTransfers > 0 && (
                   <span
                     className="rounded-md bg-brand/15 px-1.5 font-mono text-xs text-brand tabular-nums"
-                    aria-label={`${activeTransfers} aktif`}
+                    aria-label={`${activeTransfers} active`}
                   >
                     {activeTransfers}
                   </span>
@@ -115,7 +115,7 @@ export default function Sidebar() {
             {netLabel}
           </p>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-shell-fg-3">Tampilan</span>
+            <span className="text-shell-fg-3">Appearance</span>
             <div className="w-28 shrink-0">
               <ThemeSwitch />
             </div>
@@ -123,7 +123,7 @@ export default function Sidebar() {
         </div>
         <div className="mt-5 flex gap-2 leading-4 text-shell-fg-3">
           <ShieldCheck size={16} className="shrink-0" />
-          <p>Kredensial tersimpan di keychain perangkat ini. r2rack tidak punya server, data langsung ke Cloudflare</p>
+          <p>Credentials stay in this device's keychain. r2rack has no server; data goes straight to Cloudflare</p>
         </div>
       </div>
     </aside>

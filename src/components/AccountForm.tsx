@@ -95,16 +95,16 @@ export default function AccountForm({
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
           <h2 id="account-form-title" className="text-base font-medium">
-            {editing ? "Edit akun" : "Tambah akun R2"}
+            {editing ? "Edit account" : "Add R2 account"}
           </h2>
-          <IconButton label="Tutup" type="button" onClick={onClose}>
+          <IconButton label="Close" type="button" onClick={onClose}>
             <X size={16} />
           </IconButton>
         </div>
 
         <div className="space-y-4 overflow-auto px-6 py-5">
           <div className="grid grid-cols-[1fr_auto] items-end gap-4">
-            <Field label="Nama">
+            <Field label="Name">
               <input
                 className={inputClass}
                 value={name}
@@ -115,14 +115,14 @@ export default function AccountForm({
               />
             </Field>
             <div>
-              <span className="text-xs font-medium text-fg-2">Warna</span>
+              <span className="text-xs font-medium text-fg-2">Color</span>
               <div className="mt-1 flex h-8 items-center gap-1.5">
                 {ACCOUNT_COLORS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setColor(c)}
-                    aria-label={`Warna ${c}`}
+                    aria-label={`Color ${c}`}
                     aria-pressed={color === c}
                     className="flex h-5 w-5 items-center justify-center rounded-full ring-1 ring-black/10 ring-inset transition-transform duration-150 ease-out active:scale-90"
                     style={{ backgroundColor: c }}
@@ -134,7 +134,7 @@ export default function AccountForm({
             </div>
           </div>
 
-          <Field label="Account ID" hint="32 karakter hex, ada di dashboard Cloudflare → R2 (kanan atas)">
+          <Field label="Account ID" hint="32 hex characters, shown in the Cloudflare dashboard under R2 (top right)">
             <input
               className={`${inputClass} font-mono`}
               value={accountId}
@@ -159,8 +159,8 @@ export default function AccountForm({
             label="Secret Access Key"
             hint={
               editing
-                ? "Kosongkan untuk tetap memakai secret yang tersimpan"
-                : "Disimpan di keychain sistem operasi"
+                ? "Leave empty to keep the stored secret"
+                : "Stored in the operating system keychain"
             }
           >
             <input
@@ -168,7 +168,7 @@ export default function AccountForm({
               className={`${inputClass} font-mono`}
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder={editing ? "Tersimpan di keychain" : ""}
+              placeholder={editing ? "Stored in keychain" : ""}
               spellCheck={false}
               autoComplete="off"
               required={!editing}
@@ -176,8 +176,8 @@ export default function AccountForm({
           </Field>
 
           <Field
-            label="Bucket (opsional)"
-            hint="Hanya untuk token yang dibatasi ke bucket tertentu. Pisahkan dengan koma"
+            label="Buckets (optional)"
+            hint="Only for tokens limited to specific buckets. Separate with commas"
           >
             <input
               className={`${inputClass} font-mono`}
@@ -194,14 +194,14 @@ export default function AccountForm({
 
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-t border-line px-6">
           <Button type="button" onClick={runTest} loading={testing} disabled={saving}>
-            Tes koneksi
+            Test connection
           </Button>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>
-              Batal
+              Cancel
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
-              Simpan
+              Save
             </Button>
           </div>
         </div>

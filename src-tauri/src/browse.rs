@@ -127,7 +127,7 @@ pub async fn list_buckets(app: AppHandle, id: String) -> AppResult<BucketList> {
             }
             if f.is_access_denied() {
                 return Err(AppError::Other(
-                    "Token tidak boleh melihat daftar bucket. Edit akun dan isi nama bucket secara manual."
+                    "This token can't list buckets. Edit the account and enter the bucket names manually."
                         .into(),
                 ));
             }

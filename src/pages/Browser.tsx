@@ -21,7 +21,7 @@ import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from 
 import { api, errorMessage, type Account, type BucketList } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
 import { downloadBulk, type BulkDownload } from "../lib/download";
-import { formatBytes, formatDate } from "../lib/format";
+import { count, formatBytes, formatDate } from "../lib/format";
 import { useAccounts } from "../lib/useAccounts";
 
 function useMediaQuery(query: string) {
@@ -69,11 +69,11 @@ export default function Browser() {
       )}
       {!loading && accounts.length === 0 ? (
         <section className="p-8">
-          <EmptyState title="Belum ada akun">
+          <EmptyState title="No accounts yet">
             <Link to="/accounts" className="font-medium text-brand-ink hover:underline">
-              Tambah akun R2
+              Add an R2 account
             </Link>{" "}
-            dulu untuk mulai menjelajah
+            to start browsing
           </EmptyState>
         </section>
       ) : (
@@ -84,7 +84,7 @@ export default function Browser() {
               <ObjectView key={listingKey(location)} account={account} location={location} onNavigate={navigate} />
             ) : (
               <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
-                Pilih bucket di panel kiri
+                Select a bucket on the left
               </div>
             )}
           </div>
@@ -166,7 +166,7 @@ function AccountTree({
               {open && state?.status !== "loading" && (
                 <IconButton
                   size="sm"
-                  label="Muat ulang daftar bucket"
+                  label="Reload bucket list"
                   onClick={() => load(a.id, true)}
                   className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 >
@@ -179,12 +179,12 @@ function AccountTree({
               <div className="mt-0.5 space-y-0.5">
                 {state?.status === "loading" && (
                   <p className="flex h-8 items-center gap-2 pl-8 text-xs text-fg-3">
-                    <Loader2 size={14} className="animate-spin" /> Memuat bucket
+                    <Loader2 size={14} className="animate-spin" /> Loading buckets
                   </p>
                 )}
                 {state?.status === "error" && <p className="py-1 pr-2 pl-8 text-xs text-danger-ink">{state.error}</p>}
                 {state?.status === "ok" && state.data.buckets.length === 0 && (
-                  <p className="flex h-8 items-center pl-8 text-xs text-fg-3">Tidak ada bucket</p>
+                  <p className="flex h-8 items-center pl-8 text-xs text-fg-3">No buckets</p>
                 )}
                 {state?.status === "ok" &&
                   state.data.buckets.map((b) => {
@@ -336,8 +336,8 @@ function ObjectView({
         // Always inside a folder named after where they came from, so picked files never
         // land loose in (and overwrite files of) the chosen folder, e.g. a home folder.
         wrap: segments[segments.length - 1] ?? location.bucket,
-        label: single ?? `${selections.length} item dari ${location.bucket}/${location.prefix}`,
-        zipName: single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-item`,
+        label: single ?? `${count(selections.length, "item")} from ${location.bucket}/${location.prefix}`,
+        zipName: single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-items`,
       };
     }
     if (segments.length === 0) {
@@ -346,7 +346,7 @@ function ObjectView({
         basePrefix: "",
         selections: [""],
         wrap: location.bucket,
-        label: `${location.bucket} (seluruh bucket)`,
+        label: `${location.bucket} (whole bucket)`,
         zipName: location.bucket,
       };
     }
@@ -366,7 +366,7 @@ function ObjectView({
       const job = await downloadBulk(mode, bulkParams());
       if (job) {
         setChecked(new Set());
-        setNotice({ ok: true, text: `Ditambahkan ke antrian: ${job.label}` });
+        setNotice({ ok: true, text: `Added to queue: ${job.label}` });
       }
     } catch (e) {
       setNotice({ ok: false, text: errorMessage(e) });
@@ -407,7 +407,7 @@ function ObjectView({
   const shownCrumbs = crumbs.length > 4 ? [crumbs[0], { label: "…", prefix: null }, ...crumbs.slice(-2)] : crumbs;
 
   const downloadLabel =
-    checked.size > 0 ? `Download ${checked.size} item` : segments.length ? "Download folder" : "Download bucket";
+    checked.size > 0 ? `Download ${count(checked.size, "item")}` : segments.length ? "Download folder" : "Download bucket";
 
   return (
     <div className="relative flex min-w-0 flex-1">
@@ -417,7 +417,7 @@ function ObjectView({
         <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-line px-3 py-2">
           <div className="flex min-w-0 flex-1 basis-full items-center @lg:basis-0">
             <IconButton
-              label="Naik satu folder"
+              label="Up one folder"
               onClick={() => parentPrefix !== null && goPrefix(parentPrefix)}
               disabled={parentPrefix === null}
             >
@@ -469,7 +469,7 @@ function ObjectView({
             </label>
             <DownloadMenu label={downloadLabel} count={checked.size} onPick={startBulk} />
             <IconButton
-              label="Muat ulang (1 operasi List)"
+              label="Reload (1 List operation)"
               onClick={fetchFirst}
               disabled={state.status === "loading" || loadingMore}
             >
@@ -489,7 +489,7 @@ function ObjectView({
               action={
                 notice.ok && (
                   <Link to="/transfers" className="shrink-0 font-medium underline underline-offset-2">
-                    Lihat Transfers
+                    View transfers
                   </Link>
                 )
               }
@@ -506,20 +506,20 @@ function ObjectView({
                 checked={allChecked}
                 onChange={toggleAll}
                 disabled={rows.length === 0}
-                aria-label="Pilih semua yang tampil"
+                aria-label="Select all shown"
               />
             </span>
             <div className={cx(COLS, "min-w-0 flex-1 pr-4 pl-1")}>
-              <span>Nama</span>
-              <span className="text-right">Ukuran</span>
-              <span className="hidden pl-6 @lg:block">Diubah</span>
+              <span>Name</span>
+              <span className="text-right">Size</span>
+              <span className="hidden pl-6 @lg:block">Modified</span>
             </div>
           </div>
 
           {/* Body */}
           {state.status === "loading" ? (
             <div className="flex flex-1 items-center justify-center">
-              <Spinner label="Memuat isi folder" />
+              <Spinner label="Loading folder" />
             </div>
           ) : state.status === "error" ? (
             <div className="p-4">
@@ -527,7 +527,7 @@ function ObjectView({
             </div>
           ) : rows.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
-              {filter ? "Tidak ada yang cocok dengan filter" : "Folder kosong"}
+              {filter ? "Nothing matches the filter" : "Empty folder"}
             </div>
           ) : (
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
@@ -551,7 +551,7 @@ function ObjectView({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleCheck(id)}
-                          aria-label={`Pilih ${row.name}`}
+                          aria-label={`Select ${row.name}`}
                         />
                       </span>
                       <button
@@ -587,16 +587,15 @@ function ObjectView({
           {state.status === "ok" && (
             <div className="flex h-10 shrink-0 items-center gap-3 border-t border-line px-4 text-xs text-fg-3 tabular-nums">
               <span className="min-w-0 truncate">
-                {state.data.folders.length.toLocaleString("id-ID")} folder ·{" "}
-                {state.data.objects.length.toLocaleString("id-ID")} file
-                {filter && ` · ${rows.length.toLocaleString("id-ID")} cocok`}
-                {checked.size > 0 && ` · ${checked.size.toLocaleString("id-ID")} dipilih`}
-                {state.data.nextToken && " · masih ada lagi"}
+                {count(state.data.folders.length, "folder")} · {count(state.data.objects.length, "file")}
+                {filter && ` · ${count(rows.length, "match", "matches")}`}
+                {checked.size > 0 && ` · ${checked.size.toLocaleString("en-US")} selected`}
+                {state.data.nextToken && " · more available"}
               </span>
               {moreError && <span className="truncate text-danger-ink">{moreError}</span>}
               {state.data.nextToken && (
                 <Button size="sm" className="ml-auto" onClick={loadMore} loading={loadingMore}>
-                  Muat berikutnya
+                  Load more
                 </Button>
               )}
             </div>
@@ -656,11 +655,11 @@ function DownloadMenu({
             role="menu"
             className="animate-enter absolute right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] ring-1 ring-line"
           >
-            <MenuItem icon={<FolderDown size={16} />} title="Ke folder…" onClick={() => pick("folder")}>
-              Struktur folder dipertahankan, file yang sama dilewati
+            <MenuItem icon={<FolderDown size={16} />} title="To folder…" onClick={() => pick("folder")}>
+              Keeps the folder structure, skips files that are already the same
             </MenuItem>
-            <MenuItem icon={<FileArchive size={16} />} title="Sebagai ZIP…" onClick={() => pick("zip")}>
-              Satu file .zip tanpa kompresi
+            <MenuItem icon={<FileArchive size={16} />} title="As ZIP…" onClick={() => pick("zip")}>
+              One uncompressed .zip file
             </MenuItem>
           </div>
         </>

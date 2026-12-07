@@ -51,10 +51,10 @@ export default function Accounts() {
   return (
     <>
       <PageHeader
-        title="Akun"
+        title="Accounts"
         actions={
           <Button icon={<Plus size={16} />} onClick={() => setForm({ mode: "add" })}>
-            Tambah akun
+            Add account
           </Button>
         }
       />
@@ -63,10 +63,10 @@ export default function Accounts() {
         <div className="card flex gap-3 px-5 py-4">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok-ink" />
           <div className="text-sm">
-            <p className="font-medium">Secret Access Key tersimpan di keychain perangkat ini</p>
+            <p className="font-medium">Your Secret Access Key is stored in this device's keychain</p>
             <p className="mt-0.5 text-fg-2">
-              Keychain di macOS, Credential Manager di Windows, atau Secret Service di Linux. r2rack tidak punya
-              server. Aplikasi menghubungi Cloudflare R2 langsung lewat HTTPS.
+              Keychain on macOS, Credential Manager on Windows, or Secret Service on Linux. r2rack has no server.
+              The app talks to Cloudflare R2 directly over HTTPS.
             </p>
           </div>
         </div>
@@ -74,10 +74,10 @@ export default function Accounts() {
         {(error || actionError) && <Notice tone="error">{error || actionError}</Notice>}
 
         {loading ? (
-          <Spinner label="Memuat akun" />
+          <Spinner label="Loading accounts" />
         ) : accounts.length === 0 ? (
-          <EmptyState title="Belum ada akun">
-            Buat API token di Cloudflare → R2 → Manage R2 API Tokens, lalu tambahkan di sini
+          <EmptyState title="No accounts yet">
+            Create an API token in Cloudflare → R2 → Manage R2 API Tokens, then add it here
           </EmptyState>
         ) : (
           <ul className="card divide-y divide-line overflow-hidden">
@@ -95,24 +95,24 @@ export default function Accounts() {
 
                   {confirmDelete === a.id ? (
                     <div className="animate-fade flex items-center gap-2">
-                      <span className="text-sm text-fg-2">Hapus akun ini?</span>
+                      <span className="text-sm text-fg-2">Delete this account?</span>
                       <Button size="sm" variant="danger" onClick={() => remove(a.id)}>
-                        Hapus
+                        Delete
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
-                        Batal
+                        Cancel
                       </Button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1">
-                      <IconButton label="Tes koneksi" onClick={() => test(a.id)} disabled={testing === a.id}>
+                      <IconButton label="Test connection" onClick={() => test(a.id)} disabled={testing === a.id}>
                         {testing === a.id ? <Loader2 size={16} className="animate-spin" /> : <Wifi size={16} />}
                       </IconButton>
                       <IconButton label="Edit" onClick={() => setForm({ mode: "edit", account: a })}>
                         <Pencil size={16} />
                       </IconButton>
                       <IconButton
-                        label="Hapus"
+                        label="Delete"
                         onClick={() => setConfirmDelete(a.id)}
                         className="hover:bg-danger-soft hover:text-danger-ink"
                       >
