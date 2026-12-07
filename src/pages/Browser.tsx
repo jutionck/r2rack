@@ -14,14 +14,19 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Upload,
 } from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import PageHeader from "../components/PageHeader";
 import FileDetail from "../components/FileDetail";
+import UploadConfirm from "../components/UploadConfirm";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
-import { api, errorMessage, type Account, type BucketList } from "../lib/api";
+import { api, errorMessage, type Account, type BucketList, type SourceSet, type UploadPlan } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
 import { downloadBulk, type BulkDownload } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
+import { onUploadFinished, upsertJob } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
 function useMediaQuery(query: string) {
@@ -377,6 +382,91 @@ function ObjectView({
     }
   }
 
+  // --- Upload -------------------------------------------------------------
+  const [checking, setChecking] = useState(false);
+  const [confirm, setConfirm] = useState<UploadPlan | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const target = `${location.bucket}/${location.prefix}`;
+
+  async function launch(plan: UploadPlan, replace: boolean) {
+    const job = await api.startUpload(plan.id, replace);
+    upsertJob(job);
+    const rejected = plan.rejectedCount > 0 ? `. ${count(plan.rejectedCount, "item")} can't be uploaded` : "";
+    setNotice({ ok: true, text: `Added to queue: ${job.label}${rejected}` });
+  }
+
+  async function beginUpload(set: SourceSet) {
+    if (checking || confirm) return;
+    setNotice(null);
+    setChecking(true);
+    try {
+      const plan = await api.planUpload(set.token, location.accountId, location.bucket, location.prefix);
+      if (plan.files === 0) {
+        setNotice({ ok: false, text: plan.rejected[0] ?? "Nothing to upload, the folder is empty" });
+      } else if (plan.existingCount > 0) {
+        setConfirm(plan);
+      } else {
+        await launch(plan, false);
+      }
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function decide(choice: "replace" | "skip" | "cancel") {
+    if (!confirm) return;
+    if (choice === "cancel") {
+      api.discardUpload(confirm.id).catch(() => {});
+      setConfirm(null);
+      return;
+    }
+    setConfirmBusy(true);
+    try {
+      await launch(confirm, choice === "replace");
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setConfirmBusy(false);
+      setConfirm(null);
+    }
+  }
+
+  async function pickUpload(folder: boolean) {
+    try {
+      const set = await api.pickUploadSources(folder);
+      if (set) await beginUpload(set);
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    }
+  }
+
+  // Files dropped on the window arrive from Rust as a token; the latest handler wins.
+  const beginRef = useRef(beginUpload);
+  beginRef.current = beginUpload;
+  useEffect(() => {
+    const unlisten = listen<SourceSet>("files-dropped", (e) => beginRef.current(e.payload));
+    const unDrag = getCurrentWebview().onDragDropEvent((e) => {
+      const t = e.payload.type;
+      setDragging(t === "enter" || t === "over");
+    });
+    return () => {
+      unlisten.then((f) => f());
+      unDrag.then((f) => f());
+    };
+  }, []);
+
+  // Reload this folder once an upload into it finishes (one List operation).
+  useEffect(
+    () =>
+      onUploadFinished((job) => {
+        if (job.accountId === location.accountId && job.dest === target) fetchFirst();
+      }),
+    [location.accountId, target, fetchFirst],
+  );
+
   const wide = useMediaQuery("(min-width: 1280px)");
   useEffect(() => {
     if (!selected) return;
@@ -471,7 +561,46 @@ function ObjectView({
                 className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @lg:w-32 @3xl:w-44"
               />
             </label>
-            <DownloadMenu label={downloadLabel} count={checked.size} busy={starting} onPick={startBulk} />
+            <ActionMenu
+              label="Upload"
+              compact
+              icon={<Upload size={16} />}
+              busy={checking}
+              items={[
+                {
+                  icon: <File size={16} />,
+                  title: "Files…",
+                  description: `Upload to ${target}`,
+                  onClick: () => pickUpload(false),
+                },
+                {
+                  icon: <Folder size={16} />,
+                  title: "Folder…",
+                  description: "Keeps the folder and everything inside it",
+                  onClick: () => pickUpload(true),
+                },
+              ]}
+            />
+            <ActionMenu
+              label={downloadLabel}
+              icon={<Download size={16} />}
+              badge={checked.size}
+              busy={starting}
+              items={[
+                {
+                  icon: <FolderDown size={16} />,
+                  title: "To folder…",
+                  description: "Keeps the folder structure, skips files that are already the same",
+                  onClick: () => startBulk("folder"),
+                },
+                {
+                  icon: <FileArchive size={16} />,
+                  title: "As ZIP…",
+                  description: "One uncompressed .zip file",
+                  onClick: () => startBulk("zip"),
+                },
+              ]}
+            />
             <IconButton
               label="Reload (1 List operation)"
               onClick={fetchFirst}
@@ -500,6 +629,31 @@ function ObjectView({
             >
               <span className="block truncate">{notice.text}</span>
             </Notice>
+          )}
+
+          {(dragging || checking) && (
+            <div className="animate-fade pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-brand bg-surface/90">
+              <div className="flex items-center gap-2 text-sm text-fg-2">
+                {checking ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} className="text-brand-ink" />}
+                {checking ? (
+                  "Checking files…"
+                ) : (
+                  <span>
+                    Drop to upload to <span className="font-mono text-fg">{target}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+          {confirm && (
+            <UploadConfirm
+              plan={confirm}
+              target={target}
+              busy={confirmBusy}
+              onReplace={() => decide("replace")}
+              onSkip={() => decide("skip")}
+              onCancel={() => decide("cancel")}
+            />
           )}
 
           {/* Column header */}
@@ -531,7 +685,7 @@ function ObjectView({
             </div>
           ) : rows.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
-              {filter ? "Nothing matches the filter" : "Empty folder"}
+              {filter ? "Nothing matches the filter" : "Empty folder. Drop files here or use Upload"}
             </div>
           ) : (
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
@@ -615,16 +769,29 @@ function ObjectView({
   );
 }
 
-function DownloadMenu({
+interface MenuAction {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  onClick: () => void;
+}
+
+function ActionMenu({
   label,
-  count,
+  icon,
+  badge = 0,
+  compact = false,
   busy,
-  onPick,
+  items,
 }: {
   label: string;
-  count: number;
+  icon: React.ReactNode;
+  /** Shown next to the icon when the label is hidden (narrow toolbar). */
+  badge?: number;
+  /** Keep the label hidden until the list is wide, so the path has room. */
+  compact?: boolean;
   busy: boolean;
-  onPick: (mode: "folder" | "zip") => void;
+  items: MenuAction[];
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -634,10 +801,6 @@ function DownloadMenu({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const pick = (mode: "folder" | "zip") => {
-    setOpen(false);
-    onPick(mode);
-  };
   return (
     <div className="relative shrink-0">
       <Button
@@ -647,12 +810,12 @@ function DownloadMenu({
         aria-expanded={open}
         aria-label={label}
         title={label}
-        icon={<Download size={16} />}
-        className="px-2 @2xl:px-3"
+        icon={icon}
+        className={compact ? "px-2 @4xl:px-3" : "px-2 @2xl:px-3"}
       >
         {/* Narrow: icon (+ count). Wide: full label. */}
-        <span className="hidden @2xl:inline">{label}</span>
-        {count > 0 && <span className="font-mono text-xs tabular-nums @2xl:hidden">{count}</span>}
+        <span className={compact ? "hidden @4xl:inline" : "hidden @2xl:inline"}>{label}</span>
+        {badge > 0 && <span className="font-mono text-xs tabular-nums @2xl:hidden">{badge}</span>}
         <ChevronDown size={14} className="text-fg-3" />
       </Button>
       {open && (
@@ -662,12 +825,19 @@ function DownloadMenu({
             role="menu"
             className="animate-enter absolute right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] ring-1 ring-line"
           >
-            <MenuItem icon={<FolderDown size={16} />} title="To folder…" onClick={() => pick("folder")}>
-              Keeps the folder structure, skips files that are already the same
-            </MenuItem>
-            <MenuItem icon={<FileArchive size={16} />} title="As ZIP…" onClick={() => pick("zip")}>
-              One uncompressed .zip file
-            </MenuItem>
+            {items.map((it) => (
+              <MenuItem
+                key={it.title}
+                icon={it.icon}
+                title={it.title}
+                onClick={() => {
+                  setOpen(false);
+                  it.onClick();
+                }}
+              >
+                {it.description}
+              </MenuItem>
+            ))}
           </div>
         </>
       )}

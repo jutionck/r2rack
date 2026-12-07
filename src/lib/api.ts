@@ -9,6 +9,7 @@ const REMOTE = new Set([
   "list_objects",
   "head_object",
   "preview_text",
+  "plan_upload",
 ]);
 
 async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
@@ -93,7 +94,7 @@ export interface TextPreview {
   truncated: boolean;
 }
 
-export type TransferMode = "file" | "folder" | "zip";
+export type TransferMode = "file" | "folder" | "zip" | "upload";
 export type TransferStatus = "queued" | "listing" | "running" | "done" | "error" | "canceled";
 
 export interface Job {
@@ -117,6 +118,26 @@ export interface Job {
   failures: string[];
   createdAt: number;
   finishedAt: number | null;
+}
+
+/** Files picked or dropped for upload; the paths stay in Rust. */
+export interface SourceSet {
+  token: string;
+  names: string[];
+  count: number;
+}
+
+export interface UploadPlan {
+  id: string;
+  files: number;
+  bytes: number;
+  /** Keys relative to the target folder that already exist (first few). */
+  existing: string[];
+  existingCount: number;
+  existingBytes: number;
+  /** Local items that can't be uploaded, with the reason (first few). */
+  rejected: string[];
+  rejectedCount: number;
 }
 
 export interface DownloadRequest {
@@ -182,6 +203,12 @@ export const api = {
   listTransfers: () => invoke<Job[]>("list_transfers"),
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
   clearTransfers: () => invoke<void>("clear_transfers"),
+  /** Native file or folder dialog in Rust; returns a token, not paths. */
+  pickUploadSources: (folder: boolean) => invoke<SourceSet | null>("pick_upload_sources", { folder }),
+  planUpload: (token: string, accountId: string, bucket: string, prefix: string) =>
+    invoke<UploadPlan>("plan_upload", { token, accountId, bucket, prefix }),
+  startUpload: (planId: string, replace: boolean) => invoke<Job>("start_upload", { planId, replace }),
+  discardUpload: (planId: string) => invoke<void>("discard_upload", { planId }),
 };
 
 /** Tauri rejects with the serialized AppError (a string). */

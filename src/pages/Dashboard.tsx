@@ -57,7 +57,7 @@ export default function Dashboard() {
                 note={active ? "Running in the background" : "Nothing running"}
                 accent={active > 0}
               />
-              <Stat label="Downloaded this session" value={formatBytes(downloaded)} note={`${count(jobs.length, "transfer")} since the app opened`} />
+              <Stat label="Transferred this session" value={formatBytes(downloaded)} note={`${count(jobs.length, "transfer")} since the app opened`} />
             </div>
 
             {/* Accounts */}

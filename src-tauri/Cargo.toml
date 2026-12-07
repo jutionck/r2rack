@@ -35,6 +35,8 @@ async_zip = { version = "0.0.19", features = ["tokio", "tokio-fs"] }
 md-5 = "0.11.0"
 futures-lite = "2"
 bytes = "1"
+mime_guess = "2.0.5"
+base64 = "0.23.1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

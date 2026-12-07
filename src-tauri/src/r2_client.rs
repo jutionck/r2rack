@@ -5,7 +5,7 @@ use std::time::Duration;
 use aws_credential_types::Credentials;
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::timeout::TimeoutConfig;
-use aws_sdk_s3::config::{BehaviorVersion, Region};
+use aws_sdk_s3::config::{BehaviorVersion, Region, RequestChecksumCalculation};
 use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata, SdkError};
 
 pub fn endpoint(account_id: &str) -> String {
@@ -20,6 +20,9 @@ pub fn build(account_id: &str, access_key_id: &str, secret: &str) -> Client {
         .endpoint_url(endpoint(account_id))
         .credentials_provider(creds)
         .force_path_style(true)
+        // R2 works best with checksums only where S3 requires them; uploads send
+        // Content-MD5 themselves.
+        .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
         .timeout_config(
             TimeoutConfig::builder()
                 .connect_timeout(Duration::from_secs(10))

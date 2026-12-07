@@ -23,7 +23,7 @@ use super::{DownloadRequest, JobCtx, Mode, Status};
 use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
-const ATTEMPTS: u32 = 3;
+pub(super) const ATTEMPTS: u32 = 3;
 /// ZIP entries resume with a ranged GET, so a long archive can survive more drops.
 const ZIP_RESUMES: u32 = 5;
 /// A body that sends nothing for this long is treated as a dropped connection.
@@ -41,13 +41,13 @@ pub struct Entry {
     modified: Option<i64>,
 }
 
-enum Fail {
+pub(super) enum Fail {
     Canceled,
     Retryable(String),
     Fatal(String),
 }
 
-fn sdk_fail<E, R>(e: &SdkError<E, R>) -> Fail
+pub(super) fn sdk_fail<E, R>(e: &SdkError<E, R>) -> Fail
 where
     E: ProvideErrorMetadata + std::error::Error + 'static,
     R: std::fmt::Debug,
@@ -84,7 +84,7 @@ async fn create_part(part: &Path) -> std::io::Result<BufWriter<tokio::fs::File>>
 }
 
 /// Run `fut`, but give up (None) as soon as the job is canceled.
-async fn until_canceled<T>(ctx: &JobCtx, fut: impl Future<Output = T>) -> Option<T> {
+pub(super) async fn until_canceled<T>(ctx: &JobCtx, fut: impl Future<Output = T>) -> Option<T> {
     tokio::pin!(fut);
     loop {
         if ctx.canceled() {
@@ -98,7 +98,7 @@ async fn until_canceled<T>(ctx: &JobCtx, fut: impl Future<Output = T>) -> Option
 }
 
 /// Sleep for a retry backoff; returns early when the job is canceled.
-async fn pause(ctx: &JobCtx, d: Duration) {
+pub(super) async fn pause(ctx: &JobCtx, d: Duration) {
     let end = Instant::now() + d;
     while Instant::now() < end && !ctx.canceled() {
         tokio::time::sleep(POLL.min(end - Instant::now())).await;
@@ -149,6 +149,7 @@ pub async fn run(
         Mode::File => run_file(ctx, client, file_slots, &req.bucket, &entries[0], dest).await,
         Mode::Folder => run_folder(ctx, client, file_slots, &req.bucket, entries, dest).await,
         Mode::Zip => run_zip(ctx, client, file_slots, &req.bucket, entries, dest).await,
+        Mode::Upload => Err(AppError::Invalid("Not a download".into())),
     }
 }
 
@@ -260,10 +261,10 @@ async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, p
     }
 }
 
-async fn with_retry<F, Fut>(ctx: &JobCtx, mut attempt_fn: F) -> Result<(), Fail>
+pub(super) async fn with_retry<T, F, Fut>(ctx: &JobCtx, mut attempt_fn: F) -> Result<T, Fail>
 where
     F: FnMut() -> Fut,
-    Fut: Future<Output = Result<(), Fail>>,
+    Fut: Future<Output = Result<T, Fail>>,
 {
     let mut attempt = 0;
     loop {
@@ -526,7 +527,12 @@ fn zip_date(ms: i64) -> ZipDateTime {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests_support {
+    pub(crate) use super::tests::test_ctx as ctx;
+}
+
+#[cfg(test)]
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -586,7 +592,7 @@ mod tests {
         format!("http://{addr}")
     }
 
-    fn test_ctx() -> Arc<JobCtx> {
+    pub(crate) fn test_ctx() -> Arc<JobCtx> {
         let job = super::super::Job {
             id: "t".into(),
             mode: Mode::Zip,

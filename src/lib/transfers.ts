@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type Job } from "./api";
 import { isNetworkError, reportNetworkError } from "./network";
+import { listingCache, listingKey } from "./browseCache";
 
 export interface JobView extends Job {
   /** Smoothed bytes/second while running. */
@@ -24,8 +25,23 @@ function publish() {
   listeners.forEach((l) => l());
 }
 
+/** Called once when an upload job finishes; the Browser reloads the folder it went to. */
+const uploadListeners = new Set<(job: Job) => void>();
+export function onUploadFinished(cb: (job: Job) => void) {
+  uploadListeners.add(cb);
+  return () => {
+    uploadListeners.delete(cb);
+  };
+}
+
 export function upsertJob(job: Job) {
   const prevStatus = jobs.get(job.id)?.status;
+  if (job.mode === "upload" && isFinished(job) && prevStatus && !isFinished({ status: prevStatus })) {
+    // The cached listing of the target folder is stale now.
+    const prefix = job.dest.slice(job.bucket.length + 1);
+    listingCache.delete(listingKey({ accountId: job.accountId, bucket: job.bucket, prefix }));
+    uploadListeners.forEach((l) => l(job));
+  }
   if (job.status === "error" && prevStatus !== "error" && isNetworkError(`${job.error} ${job.failures.join(" ")}`)) {
     reportNetworkError();
   }
@@ -82,7 +98,7 @@ export async function clearFinished() {
   publish();
 }
 
-export const isFinished = (j: Job) => j.status === "done" || j.status === "error" || j.status === "canceled";
+export const isFinished = (j: Pick<Job, "status">) => j.status === "done" || j.status === "error" || j.status === "canceled";
 
 function subscribe(l: () => void) {
   listeners.add(l);

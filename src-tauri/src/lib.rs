@@ -10,7 +10,7 @@ mod transfer;
 
 use std::sync::Mutex;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,6 +29,17 @@ pub fn run() {
             transfer::spawn_ticker(app.handle().clone());
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Files dropped on the window become an upload source. The paths stay in
+            // Rust; the webview only gets a token and the names.
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+                && !paths.is_empty()
+            {
+                let app = window.app_handle();
+                let set = app.state::<transfer::Transfers>().add_sources(paths.clone());
+                let _ = app.emit("files-dropped", set);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             accounts::list_accounts,
             accounts::create_account,
@@ -46,6 +57,10 @@ pub fn run() {
             transfer::list_transfers,
             transfer::cancel_transfer,
             transfer::clear_transfers,
+            transfer::pick_upload_sources,
+            transfer::plan_upload,
+            transfer::start_upload,
+            transfer::discard_upload,
             net::check_network,
         ])
         .run(tauri::generate_context!())
