@@ -1,34 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import type { BulkDownload } from "../lib/download";
-import { downloadBulk } from "../lib/download";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowUp,
+  ChevronDown,
   ChevronRight,
   Database,
   Download,
   File,
+  FileArchive,
   Folder,
+  FolderDown,
   Loader2,
   RefreshCw,
   Search,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import FileDetail from "../components/FileDetail";
+import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import { api, errorMessage, type Account, type BucketList } from "../lib/api";
-import {
-  bucketCache,
-  listingCache,
-  listingKey,
-  session,
-  type Listing,
-  type Location,
-} from "../lib/browseCache";
+import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
+import { downloadBulk, type BulkDownload } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
 import { useAccounts } from "../lib/useAccounts";
 
-const ROW_HEIGHT = 36;
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatch(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+
+const ROW_HEIGHT = 32;
+/** Name | size | modified. The date column hides when the list is narrower than 512px (container query). */
+const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_152px]";
 
 type Load<T> = { status: "loading" } | { status: "error"; error: string } | { status: "ok"; data: T };
 
@@ -52,27 +61,30 @@ export default function Browser() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Browser" description="Jelajahi bucket dan folder dari semua akun." />
-      {error && <p className="m-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <PageHeader title="Browser" />
+      {error && (
+        <Notice tone="error" className="m-4">
+          {error}
+        </Notice>
+      )}
       {!loading && accounts.length === 0 ? (
         <section className="p-8">
-          <div className="rounded-lg border border-dashed border-neutral-300 p-10 text-center text-sm text-neutral-500">
-            Belum ada akun.{" "}
-            <Link to="/accounts" className="font-medium text-neutral-900 underline underline-offset-2">
+          <EmptyState title="Belum ada akun">
+            <Link to="/accounts" className="font-medium text-brand-ink hover:underline">
               Tambah akun R2
             </Link>{" "}
-            dulu.
-          </div>
+            dulu untuk mulai menjelajah
+          </EmptyState>
         </section>
       ) : (
         <div className="flex min-h-0 flex-1">
           <AccountTree accounts={accounts} location={location} onSelect={navigate} />
-          <div className="flex min-w-0 flex-1 bg-white">
+          <div className="flex min-w-0 flex-1 bg-surface">
             {location && account ? (
               <ObjectView key={listingKey(location)} account={account} location={location} onNavigate={navigate} />
             ) : (
-              <div className="flex flex-1 items-center justify-center text-sm text-neutral-500">
-                Pilih bucket di panel kiri.
+              <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
+                Pilih bucket di panel kiri
               </div>
             )}
           </div>
@@ -132,47 +144,47 @@ function AccountTree({
   }
 
   return (
-    <aside className="w-64 shrink-0 overflow-auto border-r border-neutral-200 bg-neutral-50 py-2">
+    <aside className="w-56 shrink-0 overflow-auto border-r border-line bg-sunken px-2 py-3 xl:w-64">
       {accounts.map((a) => {
         const open = expanded.has(a.id);
         const state = buckets[a.id];
         return (
-          <div key={a.id}>
-            <div className="group flex items-center pr-2">
+          <div key={a.id} className="mb-1">
+            <div className="group flex items-center gap-0.5">
               <button
                 onClick={() => toggle(a.id)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left text-sm hover:bg-neutral-100"
+                aria-expanded={open}
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors duration-150 ease-out hover:bg-raised"
               >
                 <ChevronRight
                   size={14}
-                  className={`shrink-0 text-neutral-400 transition-transform ${open ? "rotate-90" : ""}`}
+                  className={cx("shrink-0 text-fg-3 transition-transform duration-150 ease-out", open && "rotate-90")}
                 />
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: a.color }} />
-                <span className="truncate font-medium">{a.name}</span>
+                <AccountDot color={a.color} />
+                <span className="truncate">{a.name}</span>
               </button>
               {open && state?.status !== "loading" && (
-                <button
+                <IconButton
+                  size="sm"
+                  label="Muat ulang daftar bucket"
                   onClick={() => load(a.id, true)}
-                  title="Muat ulang daftar bucket"
-                  className="rounded p-1 text-neutral-400 opacity-0 hover:bg-neutral-200 hover:text-neutral-700 group-hover:opacity-100"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 >
-                  <RefreshCw size={12} />
-                </button>
+                  <RefreshCw size={14} />
+                </IconButton>
               )}
             </div>
 
             {open && (
-              <div className="pb-1">
+              <div className="mt-0.5 space-y-0.5">
                 {state?.status === "loading" && (
-                  <p className="flex items-center gap-1.5 py-1 pl-9 text-xs text-neutral-500">
-                    <Loader2 size={12} className="animate-spin" /> Memuat bucket…
+                  <p className="flex h-8 items-center gap-2 pl-8 text-xs text-fg-3">
+                    <Loader2 size={14} className="animate-spin" /> Memuat bucket
                   </p>
                 )}
-                {state?.status === "error" && (
-                  <p className="py-1 pr-2 pl-9 text-xs text-red-700">{state.error}</p>
-                )}
+                {state?.status === "error" && <p className="py-1 pr-2 pl-8 text-xs text-danger-ink">{state.error}</p>}
                 {state?.status === "ok" && state.data.buckets.length === 0 && (
-                  <p className="py-1 pl-9 text-xs text-neutral-500">Tidak ada bucket.</p>
+                  <p className="flex h-8 items-center pl-8 text-xs text-fg-3">Tidak ada bucket</p>
                 )}
                 {state?.status === "ok" &&
                   state.data.buckets.map((b) => {
@@ -181,19 +193,21 @@ function AccountTree({
                       <button
                         key={b.name}
                         onClick={() => onSelect({ accountId: a.id, bucket: b.name, prefix: "" })}
-                        className={`flex w-full items-center gap-2 py-1.5 pr-2 pl-9 text-left text-sm ${
-                          active ? "bg-neutral-200/70 font-medium" : "text-neutral-700 hover:bg-neutral-100"
-                        }`}
+                        aria-current={active ? "page" : undefined}
+                        className={cx(
+                          "flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-8 text-left text-sm transition-colors duration-150 ease-out",
+                          active
+                            ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-line"
+                            : "text-fg-2 hover:bg-raised hover:text-fg",
+                        )}
                       >
-                        <Database size={13} className="shrink-0 text-neutral-400" />
+                        <Database size={14} className="shrink-0 text-fg-3" />
                         <span className="truncate">{b.name}</span>
                       </button>
                     );
                   })}
                 {state?.status === "ok" && state.data.source === "manual" && (
-                  <p className="py-1 pr-2 pl-9 text-[11px] text-neutral-400">
-                    Token bucket-scoped: menampilkan bucket yang diisi manual.
-                  </p>
+                  <p className="pt-1 pr-2 pl-8 text-xs text-fg-3">Token bucket-scoped: bucket diisi manual</p>
                 )}
               </div>
             )}
@@ -234,16 +248,6 @@ function ObjectView({
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
-  function toggleCheck(id: string) {
-    setChecked((c) => {
-      const n = new Set(c);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  }
-
   const fetchFirst = useCallback(async () => {
     setState({ status: "loading" });
     setMoreError(null);
@@ -265,12 +269,7 @@ function ObjectView({
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const page = await api.listObjects(
-        location.accountId,
-        location.bucket,
-        location.prefix,
-        state.data.nextToken,
-      );
+      const page = await api.listObjects(location.accountId, location.bucket, location.prefix, state.data.nextToken);
       const merged: Listing = {
         folders: [...state.data.folders, ...page.folders],
         objects: [...state.data.objects, ...page.objects],
@@ -293,34 +292,52 @@ function ObjectView({
       ...state.data.folders
         .filter((f) => match(f.name))
         .map((f): Row => ({ type: "folder", name: f.name, prefix: f.prefix })),
-      ...state.data.objects
-        .filter((o) => match(o.name))
-        .map((o): Row => ({ type: "object", ...o })),
+      ...state.data.objects.filter((o) => match(o.name)).map((o): Row => ({ type: "object", ...o })),
     ];
   }, [state, filter]);
 
-  const segments = location.prefix.split("/").filter(Boolean);
-  const goPrefix = (prefix: string) => onNavigate({ ...location, prefix });
-  const parentPrefix = segments.length ? segments.slice(0, -1).map((s) => `${s}/`).join("") : null;
-
+  const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
+  function toggleCheck(id: string) {
+    setChecked((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
   const allChecked = rows.length > 0 && rows.every((r) => checked.has(rowId(r)));
   function toggleAll() {
     setChecked(allChecked ? new Set() : new Set(rows.map(rowId)));
   }
+
+  const segments = location.prefix.split("/").filter(Boolean);
+  const prefixAt = (i: number) =>
+    segments
+      .slice(0, i + 1)
+      .map((s) => `${s}/`)
+      .join("");
+  const goPrefix = (prefix: string) => onNavigate({ ...location, prefix });
+  const parentPrefix = segments.length
+    ? segments
+        .slice(0, -1)
+        .map((s) => `${s}/`)
+        .join("")
+    : null;
 
   function bulkParams(): BulkDownload {
     const base = { accountId: location.accountId, bucket: location.bucket };
     if (checked.size > 0) {
       const selections = [...checked];
       const single = selections.length === 1 ? selections[0].slice(location.prefix.length).replace(/\/$/, "") : null;
-      const zipName = single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-item`;
       return {
         ...base,
         basePrefix: location.prefix,
         selections,
-        wrap: null,
+        // Always inside a folder named after where they came from, so picked files never
+        // land loose in (and overwrite files of) the chosen folder, e.g. a home folder.
+        wrap: segments[segments.length - 1] ?? location.bucket,
         label: single ?? `${selections.length} item dari ${location.bucket}/${location.prefix}`,
-        zipName,
+        zipName: single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-item`,
       };
     }
     if (segments.length === 0) {
@@ -356,6 +373,24 @@ function ObjectView({
     }
   }
 
+  const wide = useMediaQuery("(min-width: 1280px)");
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSelected(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+  const detail = selected && (
+    <FileDetail
+      key={selected.key}
+      accountId={location.accountId}
+      bucket={location.bucket}
+      objectKey={selected.key}
+      name={selected.name}
+      onClose={() => setSelected(null)}
+    />
+  );
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -364,244 +399,298 @@ function ObjectView({
     overscan: 12,
   });
 
+  // Breadcrumb: bucket › … › last two folders when the path is deep.
+  const crumbs: { label: string; prefix: string | null }[] = [
+    { label: location.bucket, prefix: "" },
+    ...segments.map((s, i) => ({ label: s, prefix: prefixAt(i) })),
+  ];
+  const shownCrumbs = crumbs.length > 4 ? [crumbs[0], { label: "…", prefix: null }, ...crumbs.slice(-2)] : crumbs;
+
+  const downloadLabel =
+    checked.size > 0 ? `Download ${checked.size} item` : segments.length ? "Download folder" : "Download bucket";
+
   return (
-    <div className="flex min-w-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Toolbar: breadcrumb + filter + refresh */}
-        <div className="flex items-center gap-2 border-b border-neutral-200 px-4 py-2">
-          <button
-            onClick={() => parentPrefix !== null && goPrefix(parentPrefix)}
-            disabled={parentPrefix === null}
-            title="Naik satu folder"
-            className="rounded p-1.5 text-neutral-500 hover:bg-neutral-100 disabled:opacity-30"
-          >
-            <ArrowUp size={15} />
-          </button>
-          <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm">
-            <span className="flex shrink-0 items-center gap-1.5 text-neutral-500">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: account.color }} />
-              {account.name}
-            </span>
-            <ChevronRight size={13} className="shrink-0 text-neutral-300" />
-            <Crumb label={location.bucket} onClick={() => goPrefix("")} current={segments.length === 0} />
-            {segments.map((seg, i) => (
-              <span key={i} className="flex min-w-0 items-center gap-1">
-                <ChevronRight size={13} className="shrink-0 text-neutral-300" />
-                <Crumb
-                  label={seg}
-                  current={i === segments.length - 1}
-                  onClick={() => goPrefix(segments.slice(0, i + 1).map((s) => `${s}/`).join(""))}
-                />
+    <div className="relative flex min-w-0 flex-1">
+      <div className="@container flex min-w-0 flex-1 flex-col">
+        {/* Toolbar */}
+        {/* Toolbar: one row when wide; path on top and actions below when narrow. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-line px-3 py-2">
+          <div className="flex min-w-0 flex-1 basis-full items-center @lg:basis-0">
+            <IconButton
+              label="Naik satu folder"
+              onClick={() => parentPrefix !== null && goPrefix(parentPrefix)}
+              disabled={parentPrefix === null}
+            >
+              <ArrowUp size={16} />
+            </IconButton>
+            <nav aria-label="Lokasi" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-sm">
+              <span className="hidden shrink-0 items-center gap-1.5 text-fg-3 @3xl:flex">
+                <AccountDot color={account.color} />
+                <span className="max-w-32 truncate">{account.name}</span>
+                <ChevronRight size={14} className="text-fg-3/60" />
               </span>
-            ))}
-          </nav>
-          <div className="relative">
-            <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-neutral-400" />
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter nama…"
-              className="w-44 rounded-md border border-neutral-200 py-1 pr-2 pl-7 text-sm outline-none select-text focus:border-neutral-400"
-            />
-          </div>
-          <DownloadMenu
-            label={checked.size > 0 ? `Download (${checked.size})` : segments.length ? "Download folder" : "Download bucket"}
-            onPick={startBulk}
-          />
-          <button
-            onClick={fetchFirst}
-            disabled={state.status === "loading"}
-            title="Muat ulang (1 operasi List)"
-            className="rounded p-1.5 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
-          >
-            <RefreshCw size={15} className={state.status === "loading" ? "animate-spin" : ""} />
-          </button>
-        </div>
-
-        {notice && (
-          <div
-            className={`flex items-center gap-2 border-b px-4 py-1.5 text-xs ${
-              notice.ok ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-800"
-            }`}
-          >
-            <span className="min-w-0 flex-1 truncate">{notice.text}</span>
-            {notice.ok && (
-              <Link to="/transfers" className="font-medium underline underline-offset-2">
-                Lihat Transfers
-              </Link>
-            )}
-            <button onClick={() => setNotice(null)} className="text-current opacity-60 hover:opacity-100">
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Column header */}
-        <div className="grid grid-cols-[28px_1fr_100px_170px] items-center border-b border-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-500">
-          <input
-            type="checkbox"
-            checked={allChecked}
-            onChange={toggleAll}
-            disabled={rows.length === 0}
-            title="Pilih semua yang tampil"
-            className="accent-neutral-800"
-          />
-          <span>Nama</span>
-          <span className="text-right">Ukuran</span>
-          <span className="pl-6">Diubah</span>
-        </div>
-
-        {/* Body */}
-        {state.status === "loading" ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-neutral-500">
-            <Loader2 size={15} className="animate-spin" /> Memuat…
-          </div>
-        ) : state.status === "error" ? (
-          <div className="p-4">
-            <p className="whitespace-pre-line rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{state.error}</p>
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-neutral-500">
-            {filter ? "Tidak ada yang cocok dengan filter." : "Folder kosong."}
-          </div>
-        ) : (
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-              {virtualizer.getVirtualItems().map((v) => {
-                const row = rows[v.index];
+              {shownCrumbs.map((c, i) => {
+                const last = i === shownCrumbs.length - 1;
                 return (
-                  <div
-                    key={v.key}
-                    style={{ position: "absolute", top: 0, left: 0, right: 0, height: v.size, transform: `translateY(${v.start}px)` }}
-                  >
-                    <div
-                      className={`flex h-full items-center pl-4 ${
-                        checked.has(rowId(row)) || (row.type === "object" && selected?.key === row.key)
-                          ? "bg-orange-50"
-                          : "hover:bg-neutral-50"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked.has(rowId(row))}
-                        onChange={() => toggleCheck(rowId(row))}
-                        className="w-[28px] shrink-0 accent-neutral-800"
-                        style={{ marginLeft: 0 }}
-                      />
-                      {row.type === "folder" ? (
-                        <button
-                          onClick={() => goPrefix(row.prefix)}
-                          className="grid h-full min-w-0 flex-1 grid-cols-[1fr_100px_170px] items-center pr-4 text-left text-sm"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <Folder size={15} className="shrink-0 fill-amber-100 text-amber-500" />
-                            <span className="truncate">{row.name}</span>
-                          </span>
-                          <span className="text-right text-neutral-400">—</span>
-                          <span className="pl-6 text-neutral-400">—</span>
-                        </button>
-                      ) : (
-                        <button
-                          title={row.key}
-                          onClick={() => setSelected({ key: row.key, name: row.name })}
-                          className="grid h-full min-w-0 flex-1 grid-cols-[1fr_100px_170px] items-center pr-4 text-left text-sm"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <File size={15} className="shrink-0 text-neutral-400" />
-                            <span className="truncate">{row.name}</span>
-                          </span>
-                          <span className="text-right text-neutral-600 tabular-nums">{formatBytes(row.size)}</span>
-                          <span className="pl-6 text-neutral-500 tabular-nums">{formatDate(row.lastModified)}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <span key={i} className={cx("flex items-center gap-0.5", last ? "min-w-0" : "min-w-0 shrink")}>
+                    {i > 0 && <ChevronRight size={14} className="shrink-0 text-fg-3/60" />}
+                    {c.prefix === null ? (
+                      <span className="px-1 text-fg-3" title={location.prefix}>
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => goPrefix(c.prefix!)}
+                        disabled={last}
+                        title={c.label}
+                        className={cx(
+                          "truncate rounded-md px-1 py-0.5 transition-colors duration-150 ease-out",
+                          last ? "font-medium text-fg" : "text-fg-2 hover:bg-raised hover:text-fg",
+                        )}
+                      >
+                        {c.label}
+                      </button>
+                    )}
+                  </span>
                 );
               })}
+            </nav>
+          </div>
+          <div className="flex w-full items-center gap-1 @lg:w-auto">
+            <label className="relative min-w-0 flex-1 @lg:flex-none">
+              <span className="sr-only">Filter nama</span>
+              <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-3" />
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Filter"
+                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @lg:w-32 @3xl:w-44"
+              />
+            </label>
+            <DownloadMenu label={downloadLabel} count={checked.size} onPick={startBulk} />
+            <IconButton
+              label="Muat ulang (1 operasi List)"
+              onClick={fetchFirst}
+              disabled={state.status === "loading" || loadingMore}
+            >
+              <RefreshCw size={16} className={state.status === "loading" ? "animate-spin" : ""} />
+            </IconButton>
+          </div>
+        </div>
+
+        {/* Everything below the toolbar; the narrow-window file drawer floats inside this area
+            so the toolbar (filter, Download, refresh) stays usable. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {notice && (
+            <Notice
+              tone={notice.ok ? "ok" : "error"}
+              onClose={() => setNotice(null)}
+              className="animate-fade mx-3 mt-2"
+              action={
+                notice.ok && (
+                  <Link to="/transfers" className="shrink-0 font-medium underline underline-offset-2">
+                    Lihat Transfers
+                  </Link>
+                )
+              }
+            >
+              <span className="block truncate">{notice.text}</span>
+            </Notice>
+          )}
+
+          {/* Column header */}
+          <div className="flex h-8 shrink-0 items-center border-b border-line pl-3 text-xs text-fg-3">
+            <span className="flex w-8 shrink-0 justify-center">
+              <input
+                type="checkbox"
+                checked={allChecked}
+                onChange={toggleAll}
+                disabled={rows.length === 0}
+                aria-label="Pilih semua yang tampil"
+              />
+            </span>
+            <div className={cx(COLS, "min-w-0 flex-1 pr-4 pl-1")}>
+              <span>Nama</span>
+              <span className="text-right">Ukuran</span>
+              <span className="hidden pl-6 @lg:block">Diubah</span>
             </div>
           </div>
-        )}
 
-        {/* Footer */}
-        {state.status === "ok" && (
-          <div className="flex items-center gap-3 border-t border-neutral-200 px-4 py-2 text-xs text-neutral-500">
-            <span>
-              {state.data.folders.length.toLocaleString("id-ID")} folder ·{" "}
-              {state.data.objects.length.toLocaleString("id-ID")} file
-              {filter && ` · ${rows.length.toLocaleString("id-ID")} cocok`}
-              {state.data.nextToken && " · masih ada lagi"}
-            </span>
-            {moreError && <span className="text-red-700">{moreError}</span>}
-            {state.data.nextToken && (
-              <button
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="ml-auto flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1 text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
-              >
-                {loadingMore && <Loader2 size={12} className="animate-spin" />}
-                Muat berikutnya
-              </button>
-            )}
-          </div>
-        )}
+          {/* Body */}
+          {state.status === "loading" ? (
+            <div className="flex flex-1 items-center justify-center">
+              <Spinner label="Memuat isi folder" />
+            </div>
+          ) : state.status === "error" ? (
+            <div className="p-4">
+              <Notice tone="error">{state.error}</Notice>
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
+              {filter ? "Tidak ada yang cocok dengan filter" : "Folder kosong"}
+            </div>
+          ) : (
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+              <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+                {virtualizer.getVirtualItems().map((v) => {
+                  const row = rows[v.index];
+                  const id = rowId(row);
+                  const isChecked = checked.has(id);
+                  const isOpen = row.type === "object" && selected?.key === row.key;
+                  return (
+                    <div
+                      key={v.key}
+                      className={cx(
+                        "absolute inset-x-0 top-0 flex items-center pl-3 transition-colors duration-150 ease-out",
+                        isChecked || isOpen ? "bg-brand-soft" : "hover:bg-raised",
+                      )}
+                      style={{ height: v.size, transform: `translateY(${v.start}px)` }}
+                    >
+                      <span className="flex w-8 shrink-0 justify-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleCheck(id)}
+                          aria-label={`Pilih ${row.name}`}
+                        />
+                      </span>
+                      <button
+                        title={row.type === "object" ? row.key : row.prefix}
+                        onClick={() =>
+                          row.type === "folder" ? goPrefix(row.prefix) : setSelected({ key: row.key, name: row.name })
+                        }
+                        className={cx(COLS, "h-full min-w-0 flex-1 items-center pr-4 pl-1 text-left text-sm")}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          {row.type === "folder" ? (
+                            <Folder size={16} className="shrink-0 fill-sunken text-fg-2" />
+                          ) : (
+                            <File size={16} className="shrink-0 text-fg-3" />
+                          )}
+                          <span className="truncate">{row.name}</span>
+                        </span>
+                        <span className="text-right text-fg-2 tabular-nums">
+                          {row.type === "object" ? formatBytes(row.size) : <span className="text-fg-3">—</span>}
+                        </span>
+                        <span className="hidden truncate pl-6 text-fg-3 tabular-nums @lg:block">
+                          {row.type === "object" ? formatDate(row.lastModified) : "—"}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          {state.status === "ok" && (
+            <div className="flex h-10 shrink-0 items-center gap-3 border-t border-line px-4 text-xs text-fg-3 tabular-nums">
+              <span className="min-w-0 truncate">
+                {state.data.folders.length.toLocaleString("id-ID")} folder ·{" "}
+                {state.data.objects.length.toLocaleString("id-ID")} file
+                {filter && ` · ${rows.length.toLocaleString("id-ID")} cocok`}
+                {checked.size > 0 && ` · ${checked.size.toLocaleString("id-ID")} dipilih`}
+                {state.data.nextToken && " · masih ada lagi"}
+              </span>
+              {moreError && <span className="truncate text-danger-ink">{moreError}</span>}
+              {state.data.nextToken && (
+                <Button size="sm" className="ml-auto" onClick={loadMore} loading={loadingMore}>
+                  Muat berikutnya
+                </Button>
+              )}
+            </div>
+          )}
+          {/* Below 1280px the panel floats over the list instead of squeezing it. */}
+          {detail && !wide && (
+            <div className="absolute inset-y-0 right-0 z-30 flex shadow-[0_8px_24px_rgba(0,0,0,0.12)]">{detail}</div>
+          )}
+        </div>
       </div>
-      {selected && (
-        <FileDetail
-          key={selected.key}
-          accountId={location.accountId}
-          bucket={location.bucket}
-          objectKey={selected.key}
-          name={selected.name}
-          onClose={() => setSelected(null)}
-        />
-      )}
+      {detail && wide && detail}
     </div>
   );
 }
 
-function Crumb({ label, onClick, current }: { label: string; onClick: () => void; current: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={current}
-      className={`truncate rounded px-1 ${current ? "font-medium text-neutral-900" : "text-neutral-600 hover:bg-neutral-100"}`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function DownloadMenu({ label, onPick }: { label: string; onPick: (mode: "folder" | "zip") => void }) {
+function DownloadMenu({
+  label,
+  count,
+  onPick,
+}: {
+  label: string;
+  count: number;
+  onPick: (mode: "folder" | "zip") => void;
+}) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   const pick = (mode: "folder" | "zip") => {
     setOpen(false);
     onPick(mode);
   };
   return (
-    <div className="relative">
-      <button
+    <div className="relative shrink-0">
+      <Button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-md border border-neutral-300 px-2.5 py-1 text-sm hover:bg-neutral-50"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        title={label}
+        icon={<Download size={16} />}
+        className="px-2 @2xl:px-3"
       >
-        <Download size={14} />
-        {label}
-        <ChevronRight size={12} className={`text-neutral-400 transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />
-      </button>
+        {/* Narrow: icon (+ count). Wide: full label. */}
+        <span className="hidden @2xl:inline">{label}</span>
+        {count > 0 && <span className="font-mono text-xs tabular-nums @2xl:hidden">{count}</span>}
+        <ChevronDown size={14} className="text-fg-3" />
+      </Button>
       {open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-md border border-neutral-200 bg-white py-1 text-sm shadow-lg">
-            <button onClick={() => pick("folder")} className="block w-full px-3 py-2 text-left hover:bg-neutral-50">
-              Ke folder…
-              <span className="block text-xs text-neutral-500">Struktur folder dipertahankan, file yang sama dilewati</span>
-            </button>
-            <button onClick={() => pick("zip")} className="block w-full px-3 py-2 text-left hover:bg-neutral-50">
-              Sebagai ZIP…
-              <span className="block text-xs text-neutral-500">Satu file .zip tanpa kompresi</span>
-            </button>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div
+            role="menu"
+            className="animate-enter absolute right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] ring-1 ring-line"
+          >
+            <MenuItem icon={<FolderDown size={16} />} title="Ke folder…" onClick={() => pick("folder")}>
+              Struktur folder dipertahankan, file yang sama dilewati
+            </MenuItem>
+            <MenuItem icon={<FileArchive size={16} />} title="Sebagai ZIP…" onClick={() => pick("zip")}>
+              Satu file .zip tanpa kompresi
+            </MenuItem>
           </div>
         </>
       )}
     </div>
+  );
+}
+
+function MenuItem({
+  icon,
+  title,
+  children,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 ease-out hover:bg-raised"
+    >
+      <span className="mt-0.5 shrink-0 text-fg-3">{icon}</span>
+      <span>
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-fg-3">{children}</span>
+      </span>
+    </button>
   );
 }

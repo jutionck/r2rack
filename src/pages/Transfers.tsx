@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronDown, File, FileArchive, FolderDown, FolderOpen, X } from "lucide-react";
+import { ChevronRight, File, FileArchive, FolderDown, FolderOpen, X } from "lucide-react";
 import PageHeader from "../components/PageHeader";
+import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
 import { api, type TransferStatus } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
+import { useAccounts } from "../lib/useAccounts";
 
-const STATUS: Record<TransferStatus, { label: string; cls: string }> = {
-  queued: { label: "Menunggu", cls: "bg-neutral-100 text-neutral-600" },
-  listing: { label: "Mendata file", cls: "bg-blue-50 text-blue-700" },
-  running: { label: "Mengunduh", cls: "bg-orange-50 text-orange-700" },
-  done: { label: "Selesai", cls: "bg-emerald-50 text-emerald-700" },
-  error: { label: "Gagal", cls: "bg-red-50 text-red-700" },
-  canceled: { label: "Dibatalkan", cls: "bg-neutral-100 text-neutral-500" },
+const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
+  queued: { label: "Menunggu giliran", dot: "bg-fg-3/50" },
+  listing: { label: "Mendata file", dot: "bg-brand" },
+  running: { label: "Mengunduh", dot: "bg-brand" },
+  done: { label: "Selesai", dot: "bg-ok" },
+  error: { label: "Gagal", dot: "bg-danger" },
+  canceled: { label: "Dibatalkan", dot: "bg-fg-3/50" },
 };
 
 const MODE_ICON = { file: File, folder: FolderDown, zip: FileArchive };
@@ -25,39 +27,33 @@ function formatEta(seconds: number) {
   return `${(seconds / 3600).toFixed(1)} jam lagi`;
 }
 
+const n = (v: number) => v.toLocaleString("id-ID");
+
 export default function Transfers() {
   const jobs = useTransfers();
+  const { accounts } = useAccounts();
+  const colors = Object.fromEntries(accounts.map((a) => [a.id, a.color]));
   const hasFinished = jobs.some(isFinished);
 
   return (
     <>
       <PageHeader
-        title="Transfers"
-        description="Antrian download. Berjalan di latar belakang selama aplikasi terbuka."
-        actions={
-          hasFinished && (
-            <button
-              onClick={clearFinished}
-              className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-50"
-            >
-              Bersihkan yang selesai
-            </button>
-          )
-        }
+        title="Transfer"
+        actions={hasFinished && <Button onClick={clearFinished}>Bersihkan yang selesai</Button>}
       />
       <section className="p-8">
         {jobs.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-neutral-300 p-10 text-center text-sm text-neutral-500">
-            Belum ada transfer. Pilih file atau folder di{" "}
-            <Link to="/browser" className="font-medium text-neutral-900 underline underline-offset-2">
+          <EmptyState title="Belum ada transfer">
+            Pilih file atau folder di{" "}
+            <Link to="/browser" className="font-medium text-brand-ink hover:underline">
               Browser
-            </Link>{" "}
-            lalu klik Download.
-          </div>
+            </Link>
+            , lalu klik Download. Transfer berjalan di latar belakang selama aplikasi terbuka
+          </EmptyState>
         ) : (
-          <ul className="divide-y divide-neutral-200 overflow-hidden rounded-lg border border-neutral-200 bg-white">
+          <ul className="card divide-y divide-line overflow-hidden">
             {jobs.map((j) => (
-              <JobRow key={j.id} job={j} />
+              <JobRow key={j.id} job={j} color={colors[j.accountId]} />
             ))}
           </ul>
         )}
@@ -66,77 +62,84 @@ export default function Transfers() {
   );
 }
 
-function JobRow({ job }: { job: JobView }) {
+function JobRow({ job, color }: { job: JobView; color?: string }) {
   const [showFailures, setShowFailures] = useState(false);
   const Icon = MODE_ICON[job.mode];
   const st = STATUS[job.status];
   const finished = isFinished(job);
-  const pct = job.bytesTotal ? Math.min(100, (job.bytesDone / job.bytesTotal) * 100) : finished ? 100 : 0;
-  const filesProcessed = job.filesDone + job.filesSkipped + job.filesFailed;
+  const ratio = job.bytesTotal ? job.bytesDone / job.bytesTotal : finished ? 1 : 0;
+  const processed = job.filesDone + job.filesSkipped + job.filesFailed;
   const eta = job.speed > 0 ? formatEta((job.bytesTotal - job.bytesDone) / job.speed) : "";
+  const tone = job.status === "error" ? "danger" : job.status === "done" ? "ok" : job.status === "canceled" ? "idle" : "brand";
 
   return (
     <li className="px-5 py-4">
       <div className="flex items-start gap-3">
-        <Icon size={18} className="mt-0.5 shrink-0 text-neutral-400" />
+        <Icon size={16} className="mt-0.5 shrink-0 text-fg-3" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-medium">{job.label}</p>
-            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="truncate text-base font-medium" title={job.label}>
+              {job.label}
+            </p>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-2">
+              <span className={cx("h-1.5 w-1.5 rounded-full", st.dot)} aria-hidden />
+              {st.label}
+            </span>
           </div>
-          <p className="mt-0.5 truncate text-xs text-neutral-500" title={job.dest}>
-            {job.accountName} · {job.bucket} → {job.dest}
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-3">
+            {color && <AccountDot color={color} />}
+            <span className="shrink-0">{job.accountName}</span>
+            <span>·</span>
+            <span className="shrink-0">{job.bucket}</span>
+            <span>→</span>
+            <span className="truncate font-mono" title={job.dest}>
+              {job.dest}
+            </span>
           </p>
 
           {job.status !== "queued" && (
             <>
-              <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
-                <div
-                  className={`h-full transition-[width] ${
-                    job.status === "error" ? "bg-red-400" : job.status === "done" ? "bg-emerald-500" : "bg-brand"
-                  } ${job.status === "listing" ? "animate-pulse" : ""}`}
-                  style={{ width: `${job.status === "listing" ? 100 : pct}%`, opacity: job.status === "listing" ? 0.3 : 1 }}
-                />
-              </div>
-              <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-neutral-500 tabular-nums">
-                <span>
-                  {formatBytes(job.bytesDone)} / {formatBytes(job.bytesTotal)}
-                </span>
-                {job.mode !== "file" && (
-                  <span>
-                    {filesProcessed.toLocaleString("id-ID")} / {job.filesTotal.toLocaleString("id-ID")} file
-                    {job.status === "listing" && " ditemukan"}
-                  </span>
-                )}
-                {job.filesSkipped > 0 && <span>{job.filesSkipped.toLocaleString("id-ID")} dilewati (sudah sama)</span>}
-                {job.status === "running" && job.speed > 0 && (
-                  <span>
-                    {formatBytes(job.speed)}/s {eta && `· ${eta}`}
-                  </span>
-                )}
+              <ProgressBar className="mt-3" value={ratio} tone={tone} indeterminate={job.status === "listing"} />
+              <p className="mt-2 text-xs text-fg-2 tabular-nums">
+                {[
+                  `${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`,
+                  job.mode !== "file" &&
+                    (job.status === "listing"
+                      ? `${n(job.filesTotal)} file ditemukan`
+                      : `${n(processed)} / ${n(job.filesTotal)} file`),
+                  job.filesSkipped > 0 && `${n(job.filesSkipped)} dilewati karena sudah sama`,
+                  job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/dtk`,
+                  job.status === "running" && eta,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </>
           )}
 
-          {job.error && <p className="mt-2 text-xs text-red-700">{job.error}</p>}
+          {job.error && <p className="mt-2 text-xs text-danger-ink">{job.error}</p>}
           {job.failures.length > 0 && (
-            <div className="mt-1">
+            <div className="mt-2">
               <button
                 onClick={() => setShowFailures((v) => !v)}
-                className="flex items-center gap-1 text-xs text-neutral-600 hover:text-neutral-900"
+                aria-expanded={showFailures}
+                className="flex items-center gap-1 rounded text-xs text-fg-2 hover:text-fg"
               >
-                <ChevronDown size={12} className={showFailures ? "" : "-rotate-90"} />
-                Lihat file yang gagal
+                <ChevronRight
+                  size={14}
+                  className={cx("transition-transform duration-150 ease-out", showFailures && "rotate-90")}
+                />
+                File yang gagal
               </button>
               {showFailures && (
-                <ul className="mt-1 max-h-40 overflow-auto rounded bg-neutral-50 p-2 font-mono text-[11px] text-neutral-700 select-text">
+                <ul className="animate-fade mt-2 max-h-40 space-y-1 overflow-auto rounded-lg bg-sunken p-3 font-mono text-xs text-fg-2 select-text">
                   {job.failures.map((f, i) => (
-                    <li key={i} className="break-all">
+                    <li key={i} className="[overflow-wrap:anywhere]">
                       {f}
                     </li>
                   ))}
                   {job.filesFailed > job.failures.length && (
-                    <li className="text-neutral-500">…dan {job.filesFailed - job.failures.length} lainnya</li>
+                    <li className="text-fg-3">dan {n(job.filesFailed - job.failures.length)} lainnya</li>
                   )}
                 </ul>
               )}
@@ -144,24 +147,16 @@ function JobRow({ job }: { job: JobView }) {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex w-28 shrink-0 items-center justify-end gap-1">
           {!finished && (
-            <button
-              onClick={() => api.cancelTransfer(job.id)}
-              title="Batalkan"
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100"
-            >
-              <X size={13} /> Batal
-            </button>
+            <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={() => api.cancelTransfer(job.id)}>
+              Batal
+            </Button>
           )}
           {(job.status === "done" || (job.status === "error" && job.mode === "folder")) && (
-            <button
-              onClick={() => revealItemInDir(job.dest)}
-              title="Tampilkan di Finder / Explorer"
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100"
-            >
-              <FolderOpen size={13} /> Tampilkan
-            </button>
+            <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => revealItemInDir(job.dest)}>
+              Tampilkan
+            </Button>
           )}
         </div>
       </div>

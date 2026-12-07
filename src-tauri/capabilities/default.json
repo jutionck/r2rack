@@ -1,11 +1,21 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
+  "description": "Capability for the main window. Kept narrow: links only to the project's own sites, no dialog from JS (download destinations are picked in Rust)",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
-    "opener:default",
-    "dialog:default"
+    "core:window:allow-start-dragging",
+    "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/*" },
+        { "url": "https://trakteer.id/*" },
+        { "url": "https://developers.cloudflare.com/*" }
+      ]
+    }
   ]
 }

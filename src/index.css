@@ -1,8 +1,93 @@
 @import "tailwindcss";
 
+/* Design tokens — see docs/DESIGN.md before adding or changing anything here. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* Type: native system faces, so the app feels at home on each OS. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Type scale (desktop density). */
+  --text-xs: 0.75rem; /* 12 — meta, counts, captions */
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem; /* 13 — body, rows, controls */
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem; /* 14 — panel titles, emphasis */
+  --text-base--line-height: 1.25rem;
+  --text-lg: 1.25rem; /* 20 — page titles */
+  --text-lg--line-height: 1.75rem;
+  --text-figure: 1.75rem; /* 28 — stat figures */
+  --text-figure--line-height: 1;
+
+  /* Neutral ramp (graphite, light). The canvas sits a step below white so
+     cards and lists read as surfaces lifted off it. */
+  --color-canvas: #f2f2f3; /* page background, page header */
+  --color-surface: #ffffff; /* cards, panels, list bodies */
+  --color-raised: #f4f4f5; /* hover on white, progress track */
+  --color-sunken: #ebebed; /* tree pane, preview wells */
+
+  /* Shell (dark graphite sidebar). Only used by the Sidebar. */
+  --color-shell: #141415;
+  --color-shell-raised: #232325;
+  --color-shell-line: rgb(255 255 255 / 0.08);
+  --color-shell-fg: #ededed;
+  --color-shell-fg-2: #a1a1a6;
+  --color-shell-fg-3: #85858b;
+  --color-line: rgb(23 23 23 / 0.09); /* hairlines */
+  --color-line-strong: rgb(23 23 23 / 0.16); /* input borders */
+  --color-fg: #171717; /* primary text */
+  --color-fg-2: #525252; /* secondary text */
+  --color-fg-3: #6b6b70; /* muted text, icons (4.5:1 on canvas) */
+
+  /* Accent: Cloudflare orange. `brand` only as a fill without text on it;
+     `brand-ink` for text, links and fills that carry white text (4.5:1). */
   --color-brand: #f6821f;
+  --color-brand-ink: #c2560e;
+  --color-brand-soft: #fef3ea;
+
+  /* Semantic. */
+  --color-ok: #16a34a;
+  --color-ok-ink: #15803d;
+  --color-ok-soft: #f0fdf4;
+  --color-danger: #dc2626;
+  --color-danger-ink: #b91c1c;
+  --color-danger-soft: #fef2f2;
+
+  /* Motion: one curve. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dark theme: same roles, graphite dark ramp. Set by src/lib/theme.ts via
+   <html data-theme="dark">. Components never branch on the theme; they only
+   use the semantic tokens above. */
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #141415;
+  --color-surface: #19191b;
+  --color-raised: #232325;
+  --color-sunken: #111112;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-fg: #ededed;
+  --color-fg-2: #a1a1a6;
+  --color-fg-3: #85858b;
+
+  --color-brand-ink: #ff9a47; /* orange as text on dark */
+  --color-brand-soft: #2a1d12;
+
+  --color-ok: #4cc38a;
+  --color-ok-ink: #5bd49a;
+  --color-ok-soft: #13261c;
+  --color-danger: #e5484d;
+  --color-danger-ink: #ff7b7f;
+  --color-danger-soft: #2a1416;
+
+  /* The sidebar steps one shade below the canvas. */
+  --color-shell: #0e0e0f;
+  --color-shell-raised: #232325;
 }
 
 html,
@@ -12,7 +97,91 @@ body,
 }
 
 body {
-  @apply bg-neutral-50 text-neutral-900 antialiased;
+  @apply bg-canvas text-sm text-fg antialiased;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Desktop, not web: no rubber-band scrolling, no hand cursor, no dragging
+   images or links out of the window. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+a,
+button,
+[role="button"],
+[role="menuitem"],
+[role="radio"],
+label {
+  cursor: default;
+}
+
+img,
+a {
+  -webkit-user-drag: none;
+}
+
+/* One icon stroke everywhere (lucide sets stroke-width as an attribute; CSS wins). */
+.lucide {
+  stroke-width: 1.5;
+}
+
+/* Keyboard focus is always visible; mouse clicks don't show it. Text fields are
+   excluded: they draw their own native-style ring (see inputClass). */
+:where(button, a, select, [tabindex], input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-brand-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-fg);
+}
+
+:where(input:not([type="checkbox"]), textarea) {
+  outline: none;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Long-running indeterminate work (listing). Moves, because it is live. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* A grouped surface on the canvas (like a System Settings group): hairline, no shadow. */
+@utility card {
+  background-color: var(--color-surface);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+
+@utility animate-enter {
+  animation: enter 240ms var(--ease-out) both;
+}
+
+@utility animate-fade {
+  animation: fade 160ms var(--ease-out) both;
+}
+
+@utility animate-sweep {
+  animation: sweep 1.4s var(--ease-out) infinite;
 }

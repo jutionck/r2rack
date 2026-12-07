@@ -89,18 +89,18 @@ fn clean(input: AccountInput) -> AppResult<Clean> {
     let color = input.color.trim().to_string();
 
     if name.is_empty() || name.chars().count() > 64 {
-        return Err(AppError::Invalid("Nama akun wajib diisi (maks. 64 karakter).".into()));
+        return Err(AppError::Invalid("Nama akun wajib diisi, maksimal 64 karakter".into()));
     }
     if account_id.len() != 32 || !is_hex(&account_id) {
         return Err(AppError::Invalid(
-            "Account ID harus 32 karakter hex (lihat di dashboard Cloudflare → R2).".into(),
+            "Account ID harus 32 karakter hex, lihat di dashboard Cloudflare → R2".into(),
         ));
     }
     if access_key_id.is_empty() || access_key_id.len() > 128 {
-        return Err(AppError::Invalid("Access Key ID wajib diisi.".into()));
+        return Err(AppError::Invalid("Access Key ID wajib diisi".into()));
     }
     if !(color.len() == 7 && color.starts_with('#') && is_hex(&color[1..])) {
-        return Err(AppError::Invalid("Warna tidak valid.".into()));
+        return Err(AppError::Invalid("Warna tidak valid".into()));
     }
 
     let mut buckets: Vec<String> = Vec::new();
@@ -211,7 +211,7 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
             TestResult {
                 ok: true,
                 mode: Some("all"),
-                message: format!("Terhubung. {} bucket ditemukan.", buckets.len()),
+                message: format!("Terhubung, {} bucket ditemukan", buckets.len()),
                 buckets,
             }
         }
@@ -226,7 +226,7 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
                     mode: None,
                     buckets: vec![],
                     message: "Kredensial valid, tapi token tidak boleh melihat daftar bucket \
-                              (token bucket-scoped). Gunakan token \"Admin Read\" / \"Admin Read & Write\", \
+                              (token bucket-scoped). Gunakan token \"Admin Read\" atau \"Admin Read & Write\", \
                               atau isi nama bucket secara manual."
                         .into(),
                 };
@@ -244,7 +244,7 @@ async fn run_test(client: &Client, manual_buckets: &[String]) -> TestResult {
                     mode: Some("scoped"),
                     buckets: manual_buckets.to_vec(),
                     message: format!(
-                        "Terhubung (token bucket-scoped). {} bucket bisa diakses.",
+                        "Terhubung dengan token bucket-scoped, {} bucket bisa diakses",
                         manual_buckets.len()
                     ),
                 }
@@ -277,7 +277,7 @@ pub async fn create_account(app: AppHandle, input: AccountInput) -> AppResult<Ac
         let secret = c
             .secret
             .as_deref()
-            .ok_or_else(|| AppError::Invalid("Secret Access Key wajib diisi.".into()))?;
+            .ok_or_else(|| AppError::Invalid("Secret Access Key wajib diisi".into()))?;
         let id = uuid::Uuid::new_v4().to_string();
         secrets::set(&id, secret)?;
         let state = app.state::<AppState>();
@@ -330,7 +330,7 @@ pub async fn test_connection(
     let secret = match (c.secret.clone(), id) {
         (Some(s), _) => s,
         (None, Some(id)) => blocking(move || secrets::get(&id)).await?,
-        (None, None) => return Err(AppError::Invalid("Secret Access Key wajib diisi.".into())),
+        (None, None) => return Err(AppError::Invalid("Secret Access Key wajib diisi".into())),
     };
     let client = r2_client::build(&c.account_id, &c.access_key_id, &secret);
     Ok(run_test(&client, &c.buckets).await)
@@ -341,6 +341,10 @@ pub(crate) async fn account_client(app: AppHandle, id: String) -> AppResult<(Acc
     blocking(move || {
         let state = app.state::<AppState>();
         let acc = db_get(&state.db.lock().unwrap(), &id)?;
+        // The keychain is slow and may prompt; only read it when no client is cached.
+        if let Some(client) = state.clients.get(&acc.id) {
+            return Ok((acc, client));
+        }
         let secret = secrets::get(&acc.id)?;
         let client = state.clients.get_or_insert(&acc.id, || {
             r2_client::build(&acc.account_id, &acc.access_key_id, &secret)

@@ -1,5 +1,4 @@
 // Ask for a destination, then enqueue a download job.
-import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, type Job } from "./api";
 import { upsertJob } from "./transfers";
 
@@ -9,7 +8,7 @@ export async function downloadFile(
   key: string,
   name: string,
 ): Promise<Job | null> {
-  const dest = await save({ defaultPath: name, title: "Simpan file" });
+  const dest = await api.pickDestination("file", name);
   if (!dest) return null;
   const parent = key.slice(0, key.length - name.length);
   const job = await api.enqueueDownload({
@@ -38,17 +37,7 @@ export interface BulkDownload {
 }
 
 export async function downloadBulk(mode: "folder" | "zip", d: BulkDownload): Promise<Job | null> {
-  let dest: string | null;
-  if (mode === "folder") {
-    const picked = await open({ directory: true, title: "Pilih folder tujuan" });
-    dest = typeof picked === "string" ? picked : null;
-  } else {
-    dest = await save({
-      defaultPath: `${d.zipName}.zip`,
-      title: "Simpan sebagai ZIP",
-      filters: [{ name: "ZIP", extensions: ["zip"] }],
-    });
-  }
+  const dest = await api.pickDestination(mode, mode === "zip" ? `${d.zipName}.zip` : undefined);
   if (!dest) return null;
   const { zipName: _, ...rest } = d;
   const job = await api.enqueueDownload({ ...rest, mode, dest });

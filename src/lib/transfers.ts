@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type Job } from "./api";
+import { isNetworkError, reportNetworkError } from "./network";
 
 export interface JobView extends Job {
   /** Smoothed bytes/second while running. */
@@ -19,17 +20,22 @@ function publish() {
 }
 
 export function upsertJob(job: Job) {
+  const prevStatus = jobs.get(job.id)?.status;
+  if (job.status === "error" && prevStatus !== "error" && isNetworkError(`${job.error} ${job.failures.join(" ")}`)) {
+    reportNetworkError();
+  }
   const now = performance.now();
   const prev = jobs.get(job.id);
   const sample = samples.get(job.id);
   let speed = prev?.speed ?? 0;
   if (job.status === "running" && sample && now > sample.t) {
-    const inst = ((job.bytesDone - sample.bytes) / (now - sample.t)) * 1000;
+    // Skipped (already synced) files add to bytesDone instantly; they aren't throughput.
+    const inst = ((job.bytesDone - job.bytesSkipped - sample.bytes) / (now - sample.t)) * 1000;
     speed = speed ? speed * 0.7 + Math.max(0, inst) * 0.3 : Math.max(0, inst);
   } else if (job.status !== "running") {
     speed = 0;
   }
-  samples.set(job.id, { t: now, bytes: job.bytesDone });
+  samples.set(job.id, { t: now, bytes: job.bytesDone - job.bytesSkipped });
   jobs.set(job.id, { ...job, speed });
   publish();
 }
@@ -62,6 +68,11 @@ function subscribe(l: () => void) {
 
 export function useTransfers(): JobView[] {
   return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+/** Number of unfinished jobs; components using it re-render only when the count changes. */
+export function useActiveCount(): number {
+  return useSyncExternalStore(subscribe, () => snapshot.filter((j) => !isFinished(j)).length);
 }
 
 export function useJob(id: string | null): JobView | undefined {

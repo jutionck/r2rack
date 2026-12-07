@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Check, Copy, Download, FolderOpen, Loader2, X } from "lucide-react";
+import { Check, Copy, Download, FolderOpen, X } from "lucide-react";
+import { Button, IconButton, Notice, ProgressBar, Spinner } from "./ui";
 import { api, errorMessage, type ObjectMeta, type TextPreview } from "../lib/api";
 import { downloadFile } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
@@ -77,22 +78,29 @@ export default function FileDetail({
   const kind = meta ? kindOf(name, meta.contentType) : null;
 
   return (
-    <aside className="flex w-96 shrink-0 flex-col border-l border-neutral-200 bg-white">
-      <div className="flex items-start gap-2 border-b border-neutral-200 px-4 py-3">
-        <p className="min-w-0 flex-1 text-sm font-medium break-all select-text">{name}</p>
-        <button onClick={onClose} className="rounded p-1 text-neutral-500 hover:bg-neutral-100" aria-label="Tutup">
-          <X size={15} />
-        </button>
+    <aside className="animate-fade flex w-80 shrink-0 flex-col border-l border-line bg-surface xl:w-96">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-line py-2 pr-2 pl-4">
+        <p
+          className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere] select-text"
+          title={name}
+        >
+          {name}
+        </p>
+        <IconButton label="Tutup panel" onClick={onClose}>
+          <X size={16} />
+        </IconButton>
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
         {/* Preview */}
-        <div className="overflow-hidden rounded-md border border-neutral-200 bg-neutral-50">
+        <div className="overflow-hidden rounded-xl bg-sunken ring-1 ring-line ring-inset">
           {metaError ? (
-            <p className="p-3 text-xs text-red-700">{metaError}</p>
+            <Notice tone="error" className="m-2">
+              {metaError}
+            </Notice>
           ) : !meta || !kind ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 size={16} className="animate-spin text-neutral-400" />
+              <Spinner />
             </div>
           ) : (
             <Preview kind={kind} accountId={accountId} bucket={bucket} objectKey={objectKey} name={name} />
@@ -102,76 +110,72 @@ export default function FileDetail({
         {/* Download */}
         <div className="space-y-2">
           {job && active ? (
-            <div className="space-y-1.5">
-              <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100">
-                <div
-                  className="h-full bg-brand transition-[width]"
-                  style={{ width: `${job.bytesTotal ? Math.min(100, (job.bytesDone / job.bytesTotal) * 100) : 0}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-neutral-500">
-                <span className="tabular-nums">
+            <div className="space-y-2 rounded-xl bg-sunken p-3">
+              <ProgressBar value={job.bytesTotal ? job.bytesDone / job.bytesTotal : 0} />
+              <div className="flex items-center justify-between text-xs text-fg-2 tabular-nums">
+                <span>
                   {formatBytes(job.bytesDone)} / {formatBytes(job.bytesTotal)}
                 </span>
-                <button
-                  onClick={() => api.cancelTransfer(job.id)}
-                  className="rounded px-2 py-0.5 text-neutral-600 hover:bg-neutral-100"
-                >
+                <Button size="sm" variant="ghost" onClick={() => api.cancelTransfer(job.id)}>
                   Batal
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <button
-              onClick={download}
-              className="flex w-full items-center justify-center gap-1.5 rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-            >
-              <Download size={15} />
+            <Button variant="primary" className="w-full" icon={<Download size={16} />} onClick={download}>
               Download
-            </button>
+            </Button>
           )}
           {job?.status === "done" && (
-            <div className="flex items-center justify-between rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-              <span>Tersimpan.</span>
-              <button
-                onClick={() => revealItemInDir(job.dest)}
-                className="flex items-center gap-1 font-medium hover:underline"
-              >
-                <FolderOpen size={13} /> Tampilkan
-              </button>
-            </div>
+            <Notice
+              tone="ok"
+              action={
+                <button
+                  onClick={() => revealItemInDir(job.dest)}
+                  className="flex shrink-0 items-center gap-1 font-medium hover:underline"
+                >
+                  <FolderOpen size={14} /> Tampilkan
+                </button>
+              }
+            >
+              Tersimpan
+            </Notice>
           )}
-          {(dlError || job?.status === "error") && (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">{dlError ?? job?.error}</p>
-          )}
-          {job?.status === "canceled" && <p className="text-xs text-neutral-500">Download dibatalkan.</p>}
+          {(dlError || job?.status === "error") && <Notice tone="error">{dlError ?? job?.error}</Notice>}
+          {job?.status === "canceled" && <Notice>Download dibatalkan</Notice>}
         </div>
 
         {/* Metadata */}
-        <dl className="space-y-2.5 text-xs">
+        <dl className="space-y-3 border-t border-line pt-4 text-xs">
           <Meta label="Key">
             <span className="flex items-start gap-1.5">
-              <span className="min-w-0 flex-1 font-mono break-all select-text">{objectKey}</span>
-              <button onClick={copyKey} title="Salin key" className="shrink-0 text-neutral-400 hover:text-neutral-700">
-                {copied ? <Check size={13} /> : <Copy size={13} />}
-              </button>
+              <span className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere] select-text">{objectKey}</span>
+              <IconButton size="sm" label={copied ? "Tersalin" : "Salin key"} onClick={copyKey} className="-mt-1">
+                {copied ? <Check size={14} className="text-ok-ink" /> : <Copy size={14} />}
+              </IconButton>
             </span>
           </Meta>
           <Meta label="Bucket">{bucket}</Meta>
           {meta && (
             <>
               <Meta label="Ukuran">
-                {formatBytes(meta.size)}{" "}
-                <span className="text-neutral-400">({meta.size.toLocaleString("id-ID")} byte)</span>
+                <span className="tabular-nums">
+                  {formatBytes(meta.size)}{" "}
+                  <span className="text-fg-3">({meta.size.toLocaleString("id-ID")} byte)</span>
+                </span>
               </Meta>
-              <Meta label="Tipe">{meta.contentType ?? "—"}</Meta>
-              <Meta label="Diubah">{formatDate(meta.lastModified)}</Meta>
+              <Meta label="Tipe">
+                <span className="font-mono">{meta.contentType ?? "—"}</span>
+              </Meta>
+              <Meta label="Diubah">
+                <span className="tabular-nums">{formatDate(meta.lastModified)}</span>
+              </Meta>
               <Meta label="ETag">
-                <span className="font-mono break-all select-text">{meta.etag ?? "—"}</span>
+                <span className="font-mono [overflow-wrap:anywhere] select-text">{meta.etag ?? "—"}</span>
               </Meta>
               {Object.entries(meta.metadata).map(([k, v]) => (
                 <Meta key={k} label={k}>
-                  <span className="break-all select-text">{v}</span>
+                  <span className="[overflow-wrap:anywhere] select-text">{v}</span>
                 </Meta>
               ))}
             </>
@@ -185,8 +189,8 @@ export default function FileDetail({
 function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-neutral-500">{label}</dt>
-      <dd className="mt-0.5 text-neutral-900">{children}</dd>
+      <dt className="text-fg-3">{label}</dt>
+      <dd className="mt-0.5 text-fg">{children}</dd>
     </div>
   );
 }
@@ -213,18 +217,24 @@ function Preview({
     const p =
       kind === "text"
         ? api.previewText(accountId, bucket, objectKey).then(setText)
-        : api.presignObject(accountId, bucket, objectKey).then(setUrl);
+        : api.presignObject(accountId, bucket, objectKey, kind === "pdf" ? "application/pdf" : undefined).then(setUrl);
     p.catch((e) => setError(errorMessage(e)));
   }, [kind, accountId, bucket, objectKey]);
 
   if (kind === "none") {
-    return <p className="p-6 text-center text-xs text-neutral-500">Preview tidak tersedia untuk tipe file ini.</p>;
+    return <p className="px-6 py-10 text-center text-xs text-fg-3">Preview tidak tersedia untuk tipe file ini</p>;
   }
-  if (error) return <p className="p-3 text-xs text-red-700">{error}</p>;
+  if (error) {
+    return (
+      <Notice tone="error" className="m-2">
+        {error}
+      </Notice>
+    );
+  }
   if (!url && !text) {
     return (
       <div className="flex h-40 items-center justify-center">
-        <Loader2 size={16} className="animate-spin text-neutral-400" />
+        <Spinner />
       </div>
     );
   }
@@ -237,16 +247,16 @@ function Preview({
     case "audio":
       return <audio src={url!} controls className="w-full p-2" />;
     case "pdf":
-      return <iframe src={url!} title={name} className="h-96 w-full bg-white" />;
+      return <iframe src={url!} title={name} className="h-96 w-full bg-surface" />;
     case "text":
       return (
         <div>
-          <pre className="max-h-96 overflow-auto p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all select-text">
+          <pre className="max-h-96 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-fg select-text">
             {text!.text}
           </pre>
           {text!.truncated && (
-            <p className="border-t border-neutral-200 px-3 py-1.5 text-[11px] text-neutral-500">
-              Hanya 256 KB pertama yang ditampilkan.
+            <p className="border-t border-line px-3 py-2 text-xs text-fg-3">
+              Hanya 256 KB pertama yang ditampilkan
             </p>
           )}
         </div>

@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Loader2, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, X } from "lucide-react";
 import { api, errorMessage, type Account, type AccountInput, type TestResult } from "../lib/api";
 import TestResultNote from "./TestResultNote";
+import { Button, Field, IconButton, Notice, inputClass } from "./ui";
 
 export const ACCOUNT_COLORS = [
   "#f6821f",
@@ -13,19 +14,6 @@ export const ACCOUNT_COLORS = [
   "#ca8a04",
   "#525252",
 ];
-
-function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-xs font-medium text-neutral-700">{label}</span>
-      <div className="mt-1">{children}</div>
-      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
-    </label>
-  );
-}
-
-const inputCls =
-  "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm outline-none select-text focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200";
 
 export default function AccountForm({
   account,
@@ -48,6 +36,12 @@ export default function AccountForm({
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<TestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const input = (): AccountInput => ({
     name,
@@ -88,53 +82,61 @@ export default function AccountForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6">
+    <div
+      className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <form
         onSubmit={submit}
-        className="flex max-h-full w-full max-w-lg flex-col rounded-lg bg-white shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-form-title"
+        className="animate-enter flex max-h-full w-full max-w-lg flex-col rounded-2xl bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-line"
       >
-        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
-          <h2 className="text-sm font-semibold">{editing ? "Edit akun" : "Tambah akun R2"}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-neutral-500 hover:bg-neutral-100"
-            aria-label="Tutup"
-          >
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
+          <h2 id="account-form-title" className="text-base font-medium">
+            {editing ? "Edit akun" : "Tambah akun R2"}
+          </h2>
+          <IconButton label="Tutup" type="button" onClick={onClose}>
             <X size={16} />
-          </button>
+          </IconButton>
         </div>
 
-        <div className="space-y-4 overflow-auto px-5 py-4">
-          <Field label="Nama">
-            <input
-              className={inputCls}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="mis. Pribadi, Klien A"
-              autoFocus
-              required
-            />
-          </Field>
-
-          <Field label="Warna">
-            <div className="flex gap-2">
-              {ACCOUNT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className={`h-6 w-6 rounded-full ring-offset-2 ${color === c ? "ring-2 ring-neutral-400" : ""}`}
-                  style={{ backgroundColor: c }}
-                  aria-label={c}
-                />
-              ))}
+        <div className="space-y-4 overflow-auto px-6 py-5">
+          <div className="grid grid-cols-[1fr_auto] items-end gap-4">
+            <Field label="Nama">
+              <input
+                className={inputClass}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="mis. Pribadi, Klien A"
+                autoFocus
+                required
+              />
+            </Field>
+            <div>
+              <span className="text-xs font-medium text-fg-2">Warna</span>
+              <div className="mt-1 flex h-8 items-center gap-1.5">
+                {ACCOUNT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    aria-label={`Warna ${c}`}
+                    aria-pressed={color === c}
+                    className="flex h-5 w-5 items-center justify-center rounded-full ring-1 ring-black/10 ring-inset transition-transform duration-150 ease-out active:scale-90"
+                    style={{ backgroundColor: c }}
+                  >
+                    {color === c && <Check size={12} className="text-white" style={{ strokeWidth: 2.5 }} />}
+                  </button>
+                ))}
+              </div>
             </div>
-          </Field>
+          </div>
 
-          <Field label="Account ID" hint="32 karakter hex, ada di dashboard Cloudflare → R2 (kanan atas).">
+          <Field label="Account ID" hint="32 karakter hex, ada di dashboard Cloudflare → R2 (kanan atas)">
             <input
-              className={`${inputCls} font-mono`}
+              className={`${inputClass} font-mono`}
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
               spellCheck={false}
@@ -144,7 +146,7 @@ export default function AccountForm({
 
           <Field label="Access Key ID">
             <input
-              className={`${inputCls} font-mono`}
+              className={`${inputClass} font-mono`}
               value={accessKeyId}
               onChange={(e) => setAccessKeyId(e.target.value)}
               spellCheck={false}
@@ -157,16 +159,16 @@ export default function AccountForm({
             label="Secret Access Key"
             hint={
               editing
-                ? "Kosongkan untuk tetap memakai secret yang tersimpan."
-                : "Disimpan di keychain sistem operasi, tidak pernah ke file atau database."
+                ? "Kosongkan untuk tetap memakai secret yang tersimpan"
+                : "Disimpan di keychain sistem operasi"
             }
           >
             <input
               type="password"
-              className={`${inputCls} font-mono`}
+              className={`${inputClass} font-mono`}
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder={editing ? "••••••••  (tersimpan)" : ""}
+              placeholder={editing ? "Tersimpan di keychain" : ""}
               spellCheck={false}
               autoComplete="off"
               required={!editing}
@@ -175,10 +177,10 @@ export default function AccountForm({
 
           <Field
             label="Bucket (opsional)"
-            hint="Untuk token yang hanya punya akses ke bucket tertentu. Pisahkan dengan koma. Token “Admin Read” tidak perlu ini."
+            hint="Hanya untuk token yang dibatasi ke bucket tertentu. Pisahkan dengan koma"
           >
             <input
-              className={`${inputCls} font-mono`}
+              className={`${inputClass} font-mono`}
               value={buckets}
               onChange={(e) => setBuckets(e.target.value)}
               placeholder="media, backup"
@@ -187,39 +189,20 @@ export default function AccountForm({
           </Field>
 
           {test && <TestResultNote result={test} />}
-          {error && (
-            <p className="whitespace-pre-line rounded-md bg-red-50 px-3 py-2 text-xs text-red-800">
-              {error}
-            </p>
-          )}
+          {error && <Notice tone="error">{error}</Notice>}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-neutral-200 px-5 py-3">
-          <button
-            type="button"
-            onClick={runTest}
-            disabled={testing || saving}
-            className="flex items-center gap-1.5 rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-50"
-          >
-            {testing && <Loader2 size={14} className="animate-spin" />}
-            Test koneksi
-          </button>
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-t border-line px-6">
+          <Button type="button" onClick={runTest} loading={testing} disabled={saving}>
+            Tes koneksi
+          </Button>
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md px-3 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100"
-            >
+            <Button type="button" variant="ghost" onClick={onClose}>
               Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
-            >
-              {saving && <Loader2 size={14} className="animate-spin" />}
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
               Simpan
-            </button>
+            </Button>
           </div>
         </div>
       </form>

@@ -1,8 +1,8 @@
 [package]
-name = "r2-desk"
+name = "r2rack"
 version = "0.1.0"
 description = "Manage multiple Cloudflare R2 accounts: bulk download, upload, transfer, quota monitoring"
-authors = ["r2desk contributors"]
+authors = ["r2rack contributors"]
 license = "MIT"
 edition = "2024"
 
@@ -12,7 +12,7 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "r2_desk_lib"
+name = "r2rack_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -34,6 +34,7 @@ tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "rt", "sync
 async_zip = { version = "0.0.19", features = ["tokio", "tokio-fs"] }
 md-5 = "0.11.0"
 futures-lite = "2"
+bytes = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

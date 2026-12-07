@@ -13,7 +13,7 @@ pub fn endpoint(account_id: &str) -> String {
 }
 
 pub fn build(account_id: &str, access_key_id: &str, secret: &str) -> Client {
-    let creds = Credentials::new(access_key_id, secret, None, None, "r2desk");
+    let creds = Credentials::new(access_key_id, secret, None, None, "r2rack");
     let conf = aws_sdk_s3::Config::builder()
         .behavior_version(BehaviorVersion::latest())
         .region(Region::new("auto"))
@@ -23,6 +23,8 @@ pub fn build(account_id: &str, access_key_id: &str, secret: &str) -> Client {
         .timeout_config(
             TimeoutConfig::builder()
                 .connect_timeout(Duration::from_secs(10))
+                // Waiting for response headers; body stalls are handled per chunk in transfer.
+                .read_timeout(Duration::from_secs(30))
                 .build(),
         )
         .build();
@@ -34,6 +36,10 @@ pub fn build(account_id: &str, access_key_id: &str, secret: &str) -> Client {
 pub struct ClientCache(Mutex<HashMap<String, Client>>);
 
 impl ClientCache {
+    pub fn get(&self, id: &str) -> Option<Client> {
+        self.0.lock().unwrap().get(id).cloned()
+    }
+
     pub fn get_or_insert(&self, id: &str, make: impl FnOnce() -> Client) -> Client {
         let mut map = self.0.lock().unwrap();
         map.entry(id.to_string()).or_insert_with(make).clone()
@@ -63,16 +69,16 @@ where
 {
     let code = err.code().map(str::to_string);
     let message = match code.as_deref() {
-        Some("InvalidAccessKeyId") => "Access Key ID tidak dikenal oleh akun ini.".into(),
-        Some("SignatureDoesNotMatch") => "Secret Access Key salah.".into(),
-        Some("AccessDenied") => "Akses ditolak — token tidak punya izin untuk operasi ini.".into(),
-        Some("NoSuchBucket") => "Bucket tidak ditemukan.".into(),
+        Some("InvalidAccessKeyId") => "Access Key ID tidak dikenal oleh akun ini".into(),
+        Some("SignatureDoesNotMatch") => "Secret Access Key salah".into(),
+        Some("AccessDenied") => "Akses ditolak, token tidak punya izin untuk operasi ini".into(),
+        Some("NoSuchBucket") => "Bucket tidak ditemukan".into(),
         Some("InvalidArgument") | Some("Unauthorized") => {
             "Kredensial ditolak. Periksa Account ID, Access Key ID, dan Secret.".into()
         }
         Some(c) => format!("{c}: {}", err.message().unwrap_or("")),
         None => match err {
-            SdkError::TimeoutError(_) => "Koneksi timeout. Periksa internet / Account ID.".into(),
+            SdkError::TimeoutError(_) => "Koneksi timeout. Periksa koneksi internet dan Account ID.".into(),
             SdkError::DispatchFailure(_) => {
                 "Gagal terhubung ke endpoint R2. Periksa koneksi internet dan Account ID.".into()
             }

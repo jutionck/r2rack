@@ -2,6 +2,7 @@ mod accounts;
 mod browse;
 mod db;
 mod error;
+mod net;
 mod objects;
 mod r2_client;
 mod secrets;
@@ -20,7 +21,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let conn = db::open(&dir.join("r2desk.db"))?;
+            let conn = db::open(&dir.join("r2rack.db"))?;
             app.manage(accounts::AppState {
                 db: Mutex::new(conn),
                 clients: Default::default(),
@@ -40,10 +41,12 @@ pub fn run() {
             objects::head_object,
             objects::presign_object,
             objects::preview_text,
+            transfer::pick_destination,
             transfer::enqueue_download,
             transfer::list_transfers,
             transfer::cancel_transfer,
             transfer::clear_transfers,
+            net::check_network,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

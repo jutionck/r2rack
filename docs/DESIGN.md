@@ -1,0 +1,281 @@
+# r2rack design system
+
+The source of truth for how r2rack looks and reads. Tokens live in `src/index.css` (`@theme`);
+primitives live in `src/components/ui.tsx`. If a screen needs something not covered here, add it
+here first, then build it.
+
+## Direction
+
+| | |
+|---|---|
+| **Product** | A desktop tool for people who run several Cloudflare R2 accounts: browse, download and move files without logging in to the dashboard |
+| **Character** | Calm, exact, utilitarian |
+| **World** | A tidy storage room with labelled shelves. Graphite neutrals, Cloudflare orange as the one accent. The logo mark is two shelves on an orange tile |
+| **Feel** | A native desktop app, not a web page: dark graphite sidebar, toolbar level with the title bar, compact controls, no web affordances (see Native behavior) |
+| **Moments** | Transfer progress, and later the quota bars on the Dashboard (milestone 7). Everything else stays quiet |
+| **Signature** | The **account color dot**. Every account has a color, and its dot appears wherever the account does: Dashboard cards, the Browser tree, the breadcrumb, Transfers rows and the account list |
+
+## Color
+
+Use the semantic tokens below as Tailwind classes (`bg-surface`, `text-fg-2`, `border-line` and so on).
+Don't use raw palette classes like `neutral-500`, `red-50` or `orange-100` in components.
+
+### Neutrals (graphite)
+
+Two themes share the same roles. Light values live in `@theme`, and dark overrides live in `:root[data-theme="dark"]`.
+Components never branch on the theme.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `canvas` | `#f2f2f3` | `#141415` | Page background, page toolbar |
+| `surface` | `#ffffff` | `#19191b` | Cards, list bodies, panels, modal, the text on a primary button |
+| `sunken` | `#ebebed` | `#111112` | Browser tree pane, preview wells |
+| `raised` | `#f4f4f5` | `#232325` | Hover on surfaces, progress track |
+| `line` | 9% black | 8% white | Hairlines: dividers, card rings |
+| `line-strong` | 16% black | 14% white | Input and secondary button borders, dashed empty states |
+| `fg` | `#171717` | `#ededed` | Primary text, primary button fill |
+| `fg-2` | `#525252` | `#a1a1a6` | Secondary text, values |
+| `fg-3` | `#6b6b70` | `#85858b` | Muted text, meta, icons (4.5:1 on canvas in both themes) |
+
+There are only three text roles. Don't add a fourth gray.
+
+### Shell (sidebar)
+
+The sidebar is dark in **both** themes. It is the frame of the window, and it is what keeps the light theme from reading as a blank white page.
+
+| Token | Light theme | Dark theme | Use |
+|---|---|---|---|
+| `shell` | `#141415` | `#0e0e0f` | Sidebar background (one step below the dark canvas) |
+| `shell-raised` | `#232325` | `#232325` | Active nav item, active theme segment |
+| `shell-line` | 8% white | 8% white | Sidebar footer divider |
+| `shell-fg`, `shell-fg-2`, `shell-fg-3` | `#ededed`, `#a1a1a6`, `#85858b` | same | Sidebar text roles |
+
+Use `shell-*` only inside `Sidebar`.
+
+### Accent
+
+| Token | Value | Use |
+|---|---|---|
+| `brand` | `#f6821f` | Fills **without text**: progress bars, the "busy" status dot |
+| `brand-ink` | `#c2560e` light / `#ff9a47` dark | Orange as text or links, the focus ring, the active-transfer figure |
+| `brand-soft` | `#fef3ea` light / `#2a1d12` dark | Selected or checked rows, the "unstable connection" banner |
+
+White text on `brand` fails contrast at 2.6:1. Never do it.
+
+The accent covers only a small part of each screen: the logo tile, the active nav icon, selection, progress and one key figure.
+The primary button is **`fg` with `surface` text**: near-black on light, off-white on dark. It is never orange.
+
+### Semantic
+
+| Token | Use |
+|---|---|
+| `ok`, `ok-ink`, `ok-soft` | Success: connection OK, transfer done, "saved" |
+| `danger`, `danger-ink`, `danger-soft` | Errors, destructive buttons, offline |
+
+Use `*-soft` for the background, `*-ink` for text on it, and the plain token for dots and bars.
+
+### States
+
+| State | Treatment |
+|---|---|
+| Hover (rows, ghost controls) | `bg-raised` |
+| Current location, sidebar | `bg-shell-raised` + inset top highlight + `font-medium`; the icon turns `brand` |
+| Current location, tree bucket | `bg-surface` + `ring-1 ring-line` + `font-medium` |
+| Selected items (checked rows, the file open in the panel) | `bg-brand-soft` |
+| Keyboard focus | 2px `brand-ink` outline, offset 2 (global rule in `index.css`) |
+| Disabled | `opacity-50`, no pointer events |
+
+## Type
+
+- **Families:** the system UI font (SF Pro on macOS, Segoe UI on Windows), so the app feels native. Use the system mono (`font-mono`) for IDs, keys, ETags, paths and counts.
+- **Scale** (`@theme` overrides Tailwind's defaults):
+
+| Class | Size / line | Use |
+|---|---|---|
+| `text-xs` | 12 / 16 | Meta, captions, hints, counts, status |
+| `text-sm` | 13 / 20 | Body, rows, controls (the default) |
+| `text-base` | 14 / 20 | Panel and card titles, list item names |
+| `text-lg` | 20 / 28 | Large headings (reserved) |
+| `text-figure` | 28 / 1 | Stat figures on the Dashboard |
+
+The page title is `text-base font-semibold` in the 52px toolbar, like a native window title.
+
+- **Weights:**
+  - 400 by default
+  - 500 (`font-medium`) for titles, the active nav item and button labels
+  - 600 only for page toolbar titles, the wordmark and avatar initials
+- Use sentence case everywhere: no uppercase labels and no wide tracking.
+- Put `tabular-nums` on every figure (sizes, counts, dates, speeds).
+- Format numbers with `toLocaleString("id-ID")` and `formatBytes` / `formatDate` from `src/lib/format.ts`.
+- Long unbreakable names such as UUID keys use `[overflow-wrap:anywhere]`, never `break-all` on prose.
+
+## Spacing and size
+
+- Everything sits on a 4px grid. Arbitrary values (`mt-[13px]`, `text-[11px]`) aren't allowed.
+
+| Element | Value |
+|---|---|
+| App sidebar | 240px (`w-60`); top row 52px (holds the macOS traffic lights) |
+| Page toolbar (`PageHeader`) | 52px (`h-13`), `px-6`, title and actions only, no tagline |
+| Browser tree pane | 224px, 256px at `xl` |
+| File panel | 320px, 384px at `xl` |
+| Browser list toolbar | 48px |
+| Page content | `p-8`; Dashboard sections `space-y-8`, other pages `space-y-4` |
+| Nav rows, tree rows, buttons, inputs | 28px (`h-7`), desktop density |
+| Small buttons | 24px (`h-6`) |
+| List rows | 32px (`ROW_HEIGHT`) |
+| Cards | `p-5`; list items `px-5 py-4` |
+| Modal | header 56px, footer 64px, body `px-6 py-5` |
+
+- Spacing inside a group is smaller than spacing between groups. For example, a label sits 4px above its input, and fields sit 16px apart.
+
+## Radius
+
+| Element | Radius |
+|---|---|
+| Buttons, inputs, nav and tree rows, keycaps | `rounded-md` (6) |
+| Menu items, notices, avatars | `rounded-lg` (8) |
+| Cards, lists, menus, preview wells | `rounded-xl` (12) |
+| Modal | `rounded-2xl` (16) |
+| Dots | `rounded-full` |
+
+Nested radius: inner = outer − padding, never below 4. A `rounded-xl` menu with `p-1` holds `rounded-lg` items.
+
+## Icons
+
+- Use lucide only. The stroke is **1.5** everywhere, set globally on `.lucide`; don't pass `strokeWidth`.
+- Sizes:
+  - **16** by default
+  - **14** inside `text-xs` contexts and small buttons
+  - **12** only for the check mark inside a color swatch, which also has a heavier stroke so it stays visible
+- Icons take a text color, usually `text-fg-3`. They never get their own hue.
+  - **Exception:** the folder icon uses a `fill-neutral-200` body so folders and files read apart at a glance.
+- Every icon-only button has `aria-label` and `title`. `IconButton` handles both.
+- No emoji in the UI. Don't use the `✕` character as an icon; use `<X />`.
+
+## Elevation
+
+- Grouped surfaces use the `card` utility: `surface` plus a 1px `line` ring and **no shadow**, like a System Settings group. On hover a card's ring steps to `line-strong`; it never lifts.
+- Shadows are only for things that float above the window content:
+  - `shadow-[0_8px_24px_rgba(0,0,0,0.08–0.12)]`: menus, the modal, the file drawer
+- No colored shadows, glows or gradients.
+
+## Motion
+
+- Use one curve: `ease-out` = `cubic-bezier(0.22, 1, 0.36, 1)`.
+- Durations:
+  - 150ms for hover and press
+  - 160ms for the `animate-fade` page and panel fade
+  - 240ms for `animate-enter`, the menu or modal rise of 8px
+  - 300ms for progress bar updates
+- Animate only color, opacity and transform. Name the properties (`transition-colors`, `transition-[transform,opacity]`); never use `transition-all`.
+- Progress bars animate `transform: scaleX()` (`ProgressBar`), never `width`.
+- Looping motion is only allowed for real live work:
+  - `animate-spin` on loaders
+  - `animate-sweep` on the indeterminate bar while a job lists files
+- No `animate-pulse` and no hover scaling. A press is `active:scale-[0.98]`.
+
+## Layers (z-index)
+
+| Layer | z | Example |
+|---|---|---|
+| Content | auto | Lists, cards |
+| Drawer | 30 | File panel floating over the list below 1280px |
+| Menu backdrop (click-outside catcher) | 40 | Download menu |
+| Menu / popover | 50 | Download menu |
+| Modal (backdrop + dialog) | 50 | Account form |
+
+Anything that opens from a toolbar must sit above the drawer.
+
+## Native behavior
+
+r2rack should feel like a desktop app. These are enforced globally in `src/index.css` and `src/lib/native.ts`:
+
+- **Title bar (macOS):**
+  - `tauri.macos.conf.json` sets `titleBarStyle: "Overlay"` with a hidden title and traffic lights at (18, 20).
+  - The sidebar's top row and every `PageHeader` carry `data-tauri-drag-region`, so the window drags from there. This needs the `core:window:allow-start-dragging` permission.
+  - Windows and Linux keep their native title bar.
+- **Cursor:** the default arrow on buttons, links and menu items, never the hand.
+- **No rubber-band scrolling** (`overscroll-behavior: none`) and no dragging images or links out of the window.
+- **Release builds only:**
+  - No browser context menu, except in inputs and `.select-text` content.
+  - Cmd/Ctrl+R and F5 do nothing.
+- **Text selection** is off by default. Opt in with `select-text` for keys, ETags, previews and inputs.
+- **Pages don't carry web-style taglines or hero copy.** Explanations belong where they are needed (empty states, hints, the Accounts security note).
+
+## Themes
+
+- Theme preference is "Ikuti sistem" (default), "Terang" or "Gelap".
+- It is stored in `localStorage` (`r2rack-theme`) and applied before the first render by `src/lib/theme.ts` as `<html data-theme>`.
+- The switch sits in the sidebar footer ("Tampilan").
+- Add a color only as a token that has both a light and a dark value.
+
+## Layout and responsiveness
+
+- The shell has three parts: sidebar, then a main column with `NetworkBanner` on top, then the page.
+- Pages scroll inside the main column; the Browser fills it (`h-full`).
+- The Browser list is a **container** (`@container`), so it adapts to its own width, not the window's:
+
+| Container width | Layout |
+|---|---|
+| < 512px (`@lg`) | Toolbar wraps to two rows (path, then filter and actions); the "Diubah" column hides |
+| ≥ 672px (`@2xl`) | The Download button shows its text label (narrower: icon + selection count) |
+| ≥ 768px (`@3xl`) | The breadcrumb shows the account name and dot |
+
+- Paths deeper than 3 folders collapse to `bucket › … › parent › current`.
+- Below 1280px (`xl`) the file panel floats over the list as a drawer. From 1280px it sits beside the list.
+- Minimum window size is 900×560 (`tauri.conf.json`). Check new screens at 900, 1000 and 1440 wide.
+
+## Components (`src/components/ui.tsx`)
+
+| Component | Notes |
+|---|---|
+| `Button` | Variants `primary` (near-black, the main action, one per view), `secondary` (default), `ghost` (tertiary, in-row actions), `danger` (confirming a delete only). Sizes `md` (32) and `sm` (28). `loading` swaps the icon for a spinner and disables the button |
+| `IconButton` | Icon-only, 32 or 24. Always pass `label` |
+| `AccountDot` | The signature. 8px dot with an inset hairline so light colors stay visible. Use it inline: tree, breadcrumb, Transfers rows |
+| `AccountAvatar` | Initials on a 12% tint of the account color. Use it where the account is the subject: Dashboard cards, Accounts list |
+| `Notice` | Inline message, tones `info`, `ok`, `error`. Keeps line breaks (multi-line backend errors). Optional `action` and `onClose` |
+| `ProgressBar` | `value` 0..1 or `indeterminate`; tones `brand`, `ok`, `danger`, `idle` |
+| `Spinner` | Loader with an optional label (no trailing "…") |
+| `EmptyState` | Dashed box with a title and one sentence that says what to do next, with a link to where to do it |
+| `Field` + `inputClass` | Label 12px `fg-2`, input 32px, hint 12px `fg-3` |
+
+Page-level pieces:
+- `PageHeader`: draggable 52px toolbar with the title and at most one primary action
+- `NetworkBanner`: shows itself when offline or unstable
+- `Sidebar`: dark shell; logo row, nav, and a footer with the theme switch, connection status and security note
+
+## Copy (Bahasa Indonesia)
+
+UI copy is Indonesian, in a plain, practical register. These rules apply to every string, including errors produced in Rust.
+
+- **No trailing period** on titles, labels, buttons, hints, empty states or one-line messages: "Folder kosong", "Tersimpan", "Pilih bucket di panel kiri".
+  - Multi-sentence paragraphs keep their periods inside, but the last sentence of a hint still has none.
+- **No exclamation marks.** No greetings ("Selamat datang…") and no emoji.
+- **Buttons are verbs:** "Tambah akun", "Simpan", "Batal", "Download", "Muat berikutnya", "Tampilkan".
+  - An ellipsis on a button or menu item ("Ke folder…", "Sebagai ZIP…") means a dialog opens next.
+- **Loading states name the thing:** "Memuat akun", "Memuat isi folder", "Mendata file". No trailing "…".
+- **Errors say what happened and what to do:** "Secret Access Key salah", "Token tidak boleh melihat daftar bucket. Edit akun dan isi nama bucket secara manual".
+- **Keep these technical terms in English**, because they match what users see in Cloudflare: bucket, Account ID, Access Key ID, Secret Access Key, token, Download, Browser, ZIP, ETag. Page names otherwise use Indonesian: Akun, Transfer, Tentang.
+- **Counts:** a number followed by the noun, no plural suffix: "3 file", "12 folder", "2 bucket".
+- **Security claims stay factual.** Say *where* things are stored ("Kredensial tersimpan di keychain perangkat ini. r2rack tidak punya server, data langsung ke Cloudflare"). Don't make absolute promises like "keamanan dijamin 100%".
+- **Say the security claim once per place it matters**: the sidebar footer (always visible), the Akun page and the secret field in the form. Not on every screen. Accurate wording: the secret is *stored* in the keychain and *signs* requests; it is never "sent" anywhere.
+- **No AI-sounding patterns** (checked against blader/humanizer): no "X, tidak Y" tails that deny something nobody claimed, no em dashes (use a comma or period), straight quotes `"…"`, no repeating the same list twice on one screen. Use "perangkat ini" (not "laptop"), "Tes koneksi" (not "Test").
+
+## Connection status
+
+- The `online`/`offline` browser events drive the **offline** state (red banner, red dot in the sidebar).
+- An R2 call that fails with a network error (timeout, connection failed or dropped) marks the connection **unstable** for 30 seconds (orange banner). The next successful R2 call clears it.
+  - This logic lives in `src/lib/network.ts`, fed by the `invoke` wrapper in `src/lib/api.ts` and by transfer errors.
+- When you add a new remote command, add it to the `REMOTE` set in `api.ts`.
+
+## Checklist for new UI
+
+- [ ] Only semantic color tokens; one orange thing per view at most, plus progress
+- [ ] Sizes from the type scale; figures `tabular-nums`; no arbitrary pixel values
+- [ ] Icons from lucide at 16 or 14, `text-fg-3`, with labels on icon-only buttons
+- [ ] Hover, focus-visible and disabled states present
+- [ ] Copy follows the Indonesian rules above (no trailing periods, no "!")
+- [ ] Checked at 900, 1000 and 1440 window widths, in both light and dark themes
+- [ ] New page uses `PageHeader` (drag region) and no tagline
+- [ ] The account dot appears wherever an account is named

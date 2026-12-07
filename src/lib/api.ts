@@ -1,4 +1,26 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { isNetworkError, reportNetworkError, reportNetworkOk } from "./network";
+
+/** Commands that talk to R2; their failures/successes feed the connection status. */
+const REMOTE = new Set([
+  "test_connection",
+  "test_account",
+  "list_buckets",
+  "list_objects",
+  "head_object",
+  "preview_text",
+]);
+
+async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
+  try {
+    const r = await tauriInvoke<T>(cmd, args);
+    if (REMOTE.has(cmd)) reportNetworkOk();
+    return r;
+  } catch (e) {
+    if (REMOTE.has(cmd) && isNetworkError(errorMessage(e))) reportNetworkError();
+    throw e;
+  }
+}
 
 export interface Account {
   id: string;
@@ -89,6 +111,8 @@ export interface Job {
   filesFailed: number;
   bytesTotal: number;
   bytesDone: number;
+  /** Part of bytesDone that was already synced and skipped, not transferred. */
+  bytesSkipped: number;
   error: string | null;
   failures: string[];
   createdAt: number;
@@ -110,6 +134,23 @@ export interface DownloadRequest {
   label: string;
 }
 
+/**
+ * List calls are billed R2 Class A operations. Identical calls that are still in flight
+ * (double click, React StrictMode effects) share one request.
+ */
+const inflight = new Map<string, Promise<unknown>>();
+function shared<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  const k = cmd + JSON.stringify(args);
+  let p = inflight.get(k) as Promise<T> | undefined;
+  if (!p) {
+    p = invoke<T>(cmd, args).finally(() => inflight.delete(k));
+    inflight.set(k, p);
+  }
+  return p;
+}
+
+export type PickKind = "file" | "folder" | "zip";
+
 export const api = {
   listAccounts: () => invoke<Account[]>("list_accounts"),
   createAccount: (input: AccountInput) => invoke<Account>("create_account", { input }),
@@ -119,9 +160,9 @@ export const api = {
   testConnection: (input: AccountInput, id?: string) =>
     invoke<TestResult>("test_connection", { input, id: id ?? null }),
   testAccount: (id: string) => invoke<TestResult>("test_account", { id }),
-  listBuckets: (id: string) => invoke<BucketList>("list_buckets", { id }),
+  listBuckets: (id: string) => shared<BucketList>("list_buckets", { id }),
   listObjects: (id: string, bucket: string, prefix: string, continuationToken?: string) =>
-    invoke<ObjectPage>("list_objects", {
+    shared<ObjectPage>("list_objects", {
       id,
       bucket,
       prefix,
@@ -129,10 +170,14 @@ export const api = {
     }),
   headObject: (id: string, bucket: string, key: string) =>
     invoke<ObjectMeta>("head_object", { id, bucket, key }),
-  presignObject: (id: string, bucket: string, key: string) =>
-    invoke<string>("presign_object", { id, bucket, key }),
+  /** contentType overrides the response type, e.g. force a PDF to render as a PDF. */
+  presignObject: (id: string, bucket: string, key: string, contentType?: string) =>
+    invoke<string>("presign_object", { id, bucket, key, contentType: contentType ?? null }),
   previewText: (id: string, bucket: string, key: string) =>
     invoke<TextPreview>("preview_text", { id, bucket, key }),
+  /** Native dialog in Rust; only a path picked here is accepted by enqueueDownload. */
+  pickDestination: (kind: PickKind, defaultName?: string) =>
+    invoke<string | null>("pick_destination", { kind, defaultName: defaultName ?? null }),
   enqueueDownload: (req: DownloadRequest) => invoke<Job>("enqueue_download", { req }),
   listTransfers: () => invoke<Job[]>("list_transfers"),
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),

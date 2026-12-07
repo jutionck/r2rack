@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Loader2, Pencil, Plus, Trash2, Wifi } from "lucide-react";
+import { Loader2, Pencil, Plus, ShieldCheck, Trash2, Wifi } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import AccountForm from "../components/AccountForm";
 import TestResultNote from "../components/TestResultNote";
+import { AccountAvatar, Button, EmptyState, IconButton, Notice, Spinner } from "../components/ui";
 import { api, errorMessage, type Account, type TestResult } from "../lib/api";
-import { useAccounts } from "../lib/useAccounts";
 import { forgetAccount } from "../lib/browseCache";
+import { useAccounts } from "../lib/useAccounts";
 
 type FormState = { mode: "closed" } | { mode: "add" } | { mode: "edit"; account: Account };
 
@@ -51,78 +52,77 @@ export default function Accounts() {
     <>
       <PageHeader
         title="Akun"
-        description="Akun R2 yang terhubung lewat API token. Secret disimpan di keychain sistem."
         actions={
-          <button
-            onClick={() => setForm({ mode: "add" })}
-            className="flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800"
-          >
-            <Plus size={15} />
+          <Button icon={<Plus size={16} />} onClick={() => setForm({ mode: "add" })}>
             Tambah akun
-          </button>
+          </Button>
         }
       />
 
-      <section className="space-y-3 p-8">
-        {(error || actionError) && (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error || actionError}</p>
-        )}
-
-        {loading ? (
-          <p className="text-sm text-neutral-500">Memuat…</p>
-        ) : accounts.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-neutral-300 p-10 text-center text-sm text-neutral-500">
-            <p>Belum ada akun.</p>
-            <p className="mt-1">
-              Buat API token di Cloudflare → R2 → <em>Manage R2 API Tokens</em>, lalu tambahkan di sini.
+      <section className="space-y-4 p-8">
+        <div className="card flex gap-3 px-5 py-4">
+          <ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok-ink" />
+          <div className="text-sm">
+            <p className="font-medium">Secret Access Key tersimpan di keychain perangkat ini</p>
+            <p className="mt-0.5 text-fg-2">
+              Keychain di macOS, Credential Manager di Windows, atau Secret Service di Linux. r2rack tidak punya
+              server. Aplikasi menghubungi Cloudflare R2 langsung lewat HTTPS.
             </p>
           </div>
+        </div>
+
+        {(error || actionError) && <Notice tone="error">{error || actionError}</Notice>}
+
+        {loading ? (
+          <Spinner label="Memuat akun" />
+        ) : accounts.length === 0 ? (
+          <EmptyState title="Belum ada akun">
+            Buat API token di Cloudflare → R2 → Manage R2 API Tokens, lalu tambahkan di sini
+          </EmptyState>
         ) : (
-          <ul className="divide-y divide-neutral-200 overflow-hidden rounded-lg border border-neutral-200 bg-white">
+          <ul className="card divide-y divide-line overflow-hidden">
             {accounts.map((a) => (
               <li key={a.id} className="px-5 py-4">
-                <div className="flex items-center gap-4">
-                  <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: a.color }} />
+                <div className="flex items-center gap-3">
+                  <AccountAvatar name={a.name} color={a.color} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{a.name}</p>
-                    <p className="mt-0.5 font-mono text-xs text-neutral-500">
+                    <p className="truncate text-base font-medium">{a.name}</p>
+                    <p className="mt-0.5 truncate font-mono text-xs text-fg-3">
                       {short(a.accountId)} · key {short(a.accessKeyId)}
                       {a.buckets.length > 0 && ` · ${a.buckets.join(", ")}`}
                     </p>
                   </div>
 
                   {confirmDelete === a.id ? (
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="text-neutral-600">Hapus akun ini?</span>
-                      <button
-                        onClick={() => remove(a.id)}
-                        className="rounded-md bg-red-600 px-2.5 py-1 text-white hover:bg-red-700"
-                      >
+                    <div className="animate-fade flex items-center gap-2">
+                      <span className="text-sm text-fg-2">Hapus akun ini?</span>
+                      <Button size="sm" variant="danger" onClick={() => remove(a.id)}>
                         Hapus
-                      </button>
-                      <button
-                        onClick={() => setConfirmDelete(null)}
-                        className="rounded-md px-2.5 py-1 text-neutral-600 hover:bg-neutral-100"
-                      >
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>
                         Batal
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1">
-                      <IconButton label="Test koneksi" onClick={() => test(a.id)} disabled={testing === a.id}>
-                        {testing === a.id ? <Loader2 size={15} className="animate-spin" /> : <Wifi size={15} />}
+                      <IconButton label="Tes koneksi" onClick={() => test(a.id)} disabled={testing === a.id}>
+                        {testing === a.id ? <Loader2 size={16} className="animate-spin" /> : <Wifi size={16} />}
                       </IconButton>
                       <IconButton label="Edit" onClick={() => setForm({ mode: "edit", account: a })}>
-                        <Pencil size={15} />
+                        <Pencil size={16} />
                       </IconButton>
-                      <IconButton label="Hapus" onClick={() => setConfirmDelete(a.id)}>
-                        <Trash2 size={15} />
+                      <IconButton
+                        label="Hapus"
+                        onClick={() => setConfirmDelete(a.id)}
+                        className="hover:bg-danger-soft hover:text-danger-ink"
+                      >
+                        <Trash2 size={16} />
                       </IconButton>
                     </div>
                   )}
                 </div>
                 {tests[a.id] && (
-                  <div className="mt-3 pl-7">
+                  <div className="mt-3 pl-12">
                     <TestResultNote result={tests[a.id]} />
                   </div>
                 )}
@@ -145,29 +145,5 @@ export default function Accounts() {
         />
       )}
     </>
-  );
-}
-
-function IconButton({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={label}
-      aria-label={label}
-      className="rounded-md p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"
-    >
-      {children}
-    </button>
   );
 }

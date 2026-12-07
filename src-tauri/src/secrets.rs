@@ -5,7 +5,7 @@ use keyring::Entry;
 
 use crate::error::{AppError, AppResult};
 
-const SERVICE: &str = "dev.r2desk.app";
+const SERVICE: &str = "dev.r2rack.app";
 
 fn entry(id: &str) -> AppResult<Entry> {
     Ok(Entry::new(SERVICE, id)?)
@@ -37,7 +37,7 @@ mod tests {
     #[test]
     #[ignore]
     fn keychain_roundtrip() {
-        let id = "r2desk-test-entry";
+        let id = "r2rack-test-entry";
         super::set(id, "value-1").unwrap();
         assert_eq!(super::get(id).unwrap(), "value-1");
         super::set(id, "value-2").unwrap();

@@ -12,7 +12,7 @@ Goal: an open-source desktop app (macOS/Windows/Linux) where you:
 
 Positioning: "manage many R2 accounts easily", **not** "combine free accounts". Splitting data across free accounts to get around the limit may break Cloudflare's ToS, so the README should include a disclaimer.
 
-New project at: `/Users/jutioncandrakirana/Documents/MIPDEVP/PROJECT/r2-desk` (working name; can change).
+Project name: r2rack (renamed from the working name r2desk, which is taken on GitHub).
 
 ## Stack
 - **Tauri v2**: Rust backend plus a frontend of React, Vite, TypeScript, Tailwind and shadcn/ui.

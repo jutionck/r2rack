@@ -53,7 +53,13 @@ pub async fn head_object(app: AppHandle, id: String, bucket: String, key: String
 /// Short-lived signed GET URL, used by <img>/<video>/<iframe> for previews.
 /// Contains a signature, not the secret itself.
 #[tauri::command]
-pub async fn presign_object(app: AppHandle, id: String, bucket: String, key: String) -> AppResult<String> {
+pub async fn presign_object(
+    app: AppHandle,
+    id: String,
+    bucket: String,
+    key: String,
+    content_type: Option<String>,
+) -> AppResult<String> {
     let (_, client) = account_client(app, id).await?;
     let cfg = PresigningConfig::expires_in(Duration::from_secs(PRESIGN_SECS))
         .map_err(|e| AppError::Other(e.to_string()))?;
@@ -62,6 +68,9 @@ pub async fn presign_object(app: AppHandle, id: String, bucket: String, key: Str
         .bucket(&bucket)
         .key(&key)
         .response_content_disposition("inline")
+        // The preview decides the type (e.g. a PDF shown in an iframe), so an uploader's
+        // stored Content-Type can't turn it into active content.
+        .set_response_content_type(content_type)
         .presigned(cfg)
         .await
         .map_err(|e| AppError::Other(classify(&e).message))?;
@@ -98,7 +107,7 @@ pub async fn preview_text(app: AppHandle, id: String, bucket: String, key: Strin
         .map_err(|e| AppError::Other(format!("Gagal membaca isi file: {e}")))?
         .into_bytes();
     if bytes.iter().take(8192).any(|&b| b == 0) {
-        return Err(AppError::Other("File biner — tidak bisa ditampilkan sebagai teks.".into()));
+        return Err(AppError::Other("File biner, tidak bisa ditampilkan sebagai teks".into()));
     }
     Ok(TextPreview {
         text: String::from_utf8_lossy(&bytes).into_owned(),

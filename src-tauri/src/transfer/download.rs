@@ -5,14 +5,16 @@ use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_zip::tokio::write::ZipFileWriter;
 use async_zip::{Compression, ZipDateTime, ZipDateTimeBuilder, ZipEntryBuilder};
 use aws_sdk_s3::Client;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_s3::primitives::ByteStream;
+use bytes::Bytes;
 use futures_lite::io::AsyncWriteExt as _;
-use tokio::io::AsyncWriteExt as _;
+use tokio::io::{AsyncWriteExt as _, BufWriter};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -22,6 +24,14 @@ use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
 const ATTEMPTS: u32 = 3;
+/// ZIP entries resume with a ranged GET, so a long archive can survive more drops.
+const ZIP_RESUMES: u32 = 5;
+/// A body that sends nothing for this long is treated as a dropped connection.
+const STALL: Duration = Duration::from_secs(30);
+/// How often blocked waits look at the cancel flag.
+const POLL: Duration = Duration::from_millis(250);
+/// Write buffer: fewer, larger writes to disk.
+const WRITE_BUF: usize = 1 << 20;
 
 pub struct Entry {
     key: String,
@@ -59,10 +69,60 @@ fn io_err(e: std::io::Error) -> AppError {
     AppError::Other(format!("Gagal menulis file: {e}"))
 }
 
+/// Temp file next to the target. The random part keeps it from colliding with a real
+/// object named `x.part` or with another task, and `create_new` refuses to follow a
+/// symlink planted at that name.
 fn part_path(p: &Path) -> PathBuf {
     let mut s = p.as_os_str().to_owned();
-    s.push(".part");
+    s.push(format!(".{}.part", &uuid::Uuid::new_v4().simple().to_string()[..8]));
     PathBuf::from(s)
+}
+
+async fn create_part(part: &Path) -> std::io::Result<BufWriter<tokio::fs::File>> {
+    let f = tokio::fs::OpenOptions::new().write(true).create_new(true).open(part).await?;
+    Ok(BufWriter::with_capacity(WRITE_BUF, f))
+}
+
+/// Run `fut`, but give up (None) as soon as the job is canceled.
+async fn until_canceled<T>(ctx: &JobCtx, fut: impl Future<Output = T>) -> Option<T> {
+    tokio::pin!(fut);
+    loop {
+        if ctx.canceled() {
+            return None;
+        }
+        tokio::select! {
+            r = &mut fut => return Some(r),
+            _ = tokio::time::sleep(POLL) => {}
+        }
+    }
+}
+
+/// Sleep for a retry backoff; returns early when the job is canceled.
+async fn pause(ctx: &JobCtx, d: Duration) {
+    let end = Instant::now() + d;
+    while Instant::now() < end && !ctx.canceled() {
+        tokio::time::sleep(POLL.min(end - Instant::now())).await;
+    }
+}
+
+/// Next body chunk. Gives up after `STALL` without data (so a dead connection can't
+/// hold a transfer slot forever) and returns at once when the job is canceled.
+async fn next_chunk(ctx: &JobCtx, body: &mut ByteStream) -> Result<Option<Bytes>, Fail> {
+    let mut idle = Duration::ZERO;
+    loop {
+        if ctx.canceled() {
+            return Err(Fail::Canceled);
+        }
+        match tokio::time::timeout(POLL, body.try_next()).await {
+            Ok(r) => return r.map_err(|e| Fail::Retryable(format!("Koneksi terputus: {e}"))),
+            Err(_) => {
+                idle += POLL;
+                if idle >= STALL {
+                    return Err(Fail::Retryable("Koneksi terputus, tidak ada data selama 30 detik".into()));
+                }
+            }
+        }
+    }
 }
 
 fn millis(dt: &aws_sdk_s3::primitives::DateTime) -> i64 {
@@ -81,7 +141,7 @@ pub async fn run(
         return Ok(());
     }
     if entries.is_empty() {
-        return Err(AppError::Other("Tidak ada file untuk diunduh.".into()));
+        return Err(AppError::Other("Tidak ada file untuk diunduh".into()));
     }
     ctx.update(|j| j.status = Status::Running);
     let dest = Path::new(&req.dest);
@@ -95,6 +155,7 @@ pub async fn run(
 /// Expand selections (keys and recursive prefixes) into a flat, de-duplicated file list.
 async fn enumerate(ctx: &JobCtx, client: &Client, req: &DownloadRequest) -> AppResult<Vec<Entry>> {
     let mut seen = HashSet::new();
+    let mut taken = HashSet::new();
     let mut out = Vec::new();
     let mut push = |key: &str, size: i64, etag: Option<&str>, modified: Option<i64>| {
         if !seen.insert(key.to_string()) {
@@ -104,7 +165,7 @@ async fn enumerate(ctx: &JobCtx, client: &Client, req: &DownloadRequest) -> AppR
             Vec::new()
         } else {
             match paths::relative(key, &req.base_prefix, req.wrap.as_deref()) {
-                Some(p) => p,
+                Some(p) => paths::make_unique(p, &mut taken),
                 None => return,
             }
         };
@@ -165,29 +226,18 @@ async fn enumerate(ctx: &JobCtx, client: &Client, req: &DownloadRequest) -> AppR
 
 /// One attempt: stream object to `path` via `path.part`. Progress is rolled back on failure.
 async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, path: &Path) -> Result<(), Fail> {
-    let mut out = client
-        .get_object()
-        .bucket(bucket)
-        .key(key)
-        .send()
+    let mut out = until_canceled(ctx, client.get_object().bucket(bucket).key(key).send())
         .await
+        .ok_or(Fail::Canceled)?
         .map_err(|e| sdk_fail(&e))?;
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(io_fail)?;
     }
     let part = part_path(path);
-    let mut file = tokio::fs::File::create(&part).await.map_err(io_fail)?;
+    let mut file = create_part(&part).await.map_err(io_fail)?;
     let mut written: i64 = 0;
     let streamed: Result<(), Fail> = async {
-        while let Some(chunk) = out
-            .body
-            .try_next()
-            .await
-            .map_err(|e| Fail::Retryable(format!("Koneksi terputus: {e}")))?
-        {
-            if ctx.canceled() {
-                return Err(Fail::Canceled);
-            }
+        while let Some(chunk) = next_chunk(ctx, &mut out.body).await? {
             file.write_all(&chunk).await.map_err(io_fail)?;
             written += chunk.len() as i64;
             ctx.add_bytes(chunk.len() as i64);
@@ -196,8 +246,12 @@ async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, p
     }
     .await;
     drop(file);
-    match streamed {
+    let streamed = match streamed {
         Ok(()) => tokio::fs::rename(&part, path).await.map_err(io_fail),
+        e => e,
+    };
+    match streamed {
+        Ok(()) => Ok(()),
         Err(e) => {
             ctx.add_bytes(-written);
             let _ = tokio::fs::remove_file(&part).await;
@@ -215,8 +269,12 @@ where
     loop {
         attempt += 1;
         match attempt_fn().await {
-            Err(Fail::Retryable(_)) if attempt < ATTEMPTS && !ctx.canceled() => {
-                tokio::time::sleep(Duration::from_secs(1 << attempt)).await; // 2s, 4s
+            Err(_) if ctx.canceled() => return Err(Fail::Canceled),
+            Err(Fail::Retryable(_)) if attempt < ATTEMPTS => {
+                pause(ctx, Duration::from_secs(1 << attempt)).await; // 2s, 4s
+                if ctx.canceled() {
+                    return Err(Fail::Canceled);
+                }
             }
             r => return r,
         }
@@ -300,6 +358,7 @@ async fn run_folder(
                 ctx.update(|j| {
                     j.files_skipped += 1;
                     j.bytes_done += e.size;
+                    j.bytes_skipped += e.size;
                 });
                 return;
             }
@@ -324,7 +383,7 @@ async fn run_zip(
     dest: &Path,
 ) -> AppResult<()> {
     let part = part_path(dest);
-    let file = tokio::fs::File::create(&part).await.map_err(io_err)?;
+    let file = create_part(&part).await.map_err(io_err)?;
     let mut zip = ZipFileWriter::with_tokio(file);
     let zip_err = |e: async_zip::error::ZipError| AppError::Other(format!("Gagal menulis ZIP: {e}"));
 
@@ -335,22 +394,23 @@ async fn run_zip(
             }
             let _permit = file_slots.clone().acquire_owned().await;
 
-            // Retry only while opening the stream: once bytes are in the archive we can't rewind.
+            // Opening may be retried freely: nothing is in the archive yet.
             let mut attempt = 0;
             let opened = loop {
                 attempt += 1;
-                match client.get_object().bucket(bucket).key(&e.key).send().await {
-                    Ok(o) => break Ok(o),
-                    Err(err) => match sdk_fail(&err) {
-                        Fail::Retryable(_) if attempt < ATTEMPTS && !ctx.canceled() => {
-                            tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+                match until_canceled(ctx, client.get_object().bucket(bucket).key(&e.key).send()).await {
+                    None => return Ok(()),
+                    Some(Ok(o)) => break Ok(o),
+                    Some(Err(err)) => match sdk_fail(&err) {
+                        Fail::Retryable(_) if attempt < ATTEMPTS => {
+                            pause(ctx, Duration::from_secs(1 << attempt)).await;
                         }
                         Fail::Retryable(m) | Fail::Fatal(m) => break Err(m),
-                        Fail::Canceled => break Err(String::new()),
+                        Fail::Canceled => return Ok(()),
                     },
                 }
             };
-            let mut out = match opened {
+            let out = match opened {
                 Ok(o) => o,
                 Err(m) => {
                     ctx.fail(format!("{}: {m}", e.key));
@@ -363,16 +423,53 @@ async fn run_zip(
                 builder = builder.last_modification_date(zip_date(ms));
             }
             let mut w = zip.write_entry_stream(builder).await.map_err(zip_err)?;
-            while let Some(chunk) = out.body.try_next().await.map_err(|err| {
-                AppError::Other(format!("Koneksi terputus saat mengunduh {}: {err}", e.key))
-            })? {
-                if ctx.canceled() {
-                    return Ok(());
+            // Bytes already in the archive can't be rewound, so a dropped connection
+            // resumes with a ranged GET from `written` (If-Match: the same object version).
+            let mut body = Some(out.body);
+            let mut written: u64 = 0;
+            let mut resumes = 0;
+            loop {
+                let step = match body.as_mut() {
+                    Some(b) => next_chunk(ctx, b).await,
+                    None if written >= e.size => Ok(None),
+                    None => {
+                        let mut req = client
+                            .get_object()
+                            .bucket(bucket)
+                            .key(&e.key)
+                            .range(format!("bytes={written}-"));
+                        if let Some(tag) = &e.etag {
+                            req = req.if_match(format!("\"{tag}\""));
+                        }
+                        match until_canceled(ctx, req.send()).await {
+                            None => Err(Fail::Canceled),
+                            Some(Ok(o)) => {
+                                body = Some(o.body);
+                                continue;
+                            }
+                            Some(Err(err)) => Err(sdk_fail(&err)),
+                        }
+                    }
+                };
+                match step {
+                    Ok(Some(chunk)) => {
+                        w.write_all(&chunk)
+                            .await
+                            .map_err(|err| AppError::Other(format!("Gagal menulis ZIP: {err}")))?;
+                        written += chunk.len() as u64;
+                        ctx.add_bytes(chunk.len() as i64);
+                    }
+                    Ok(None) => break,
+                    Err(Fail::Canceled) => return Ok(()),
+                    Err(Fail::Retryable(_)) if resumes < ZIP_RESUMES => {
+                        resumes += 1;
+                        body = None;
+                        pause(ctx, Duration::from_secs(2u64.pow(resumes.min(4)))).await;
+                    }
+                    Err(Fail::Retryable(m) | Fail::Fatal(m)) => {
+                        return Err(AppError::Other(format!("{}: {m}", e.key)));
+                    }
                 }
-                w.write_all(&chunk)
-                    .await
-                    .map_err(|err| AppError::Other(format!("Gagal menulis ZIP: {err}")))?;
-                ctx.add_bytes(chunk.len() as i64);
             }
             w.close().await.map_err(zip_err)?;
             ctx.update(|j| j.files_done += 1);
@@ -443,7 +540,7 @@ mod tests {
 
     #[test]
     fn md5_matches_known_value() {
-        let dir = std::env::temp_dir().join(format!("r2desk-md5-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("r2rack-md5-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("hello.txt");
         std::fs::write(&p, b"hello").unwrap();
@@ -454,7 +551,7 @@ mod tests {
     /// Same writer usage as `run_zip`; the archive must pass `unzip -t`.
     #[tokio::test]
     async fn streamed_store_zip_is_valid() {
-        let dir = std::env::temp_dir().join(format!("r2desk-zip-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("r2rack-zip-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("out.zip");
         let file = tokio::fs::File::create(&path).await.unwrap();

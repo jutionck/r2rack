@@ -3,9 +3,9 @@ use serde::{Serialize, Serializer};
 /// Error returned to the frontend. Messages must never contain secrets.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("Database error: {0}")]
+    #[error("Kesalahan database: {0}")]
     Db(#[from] rusqlite::Error),
-    #[error("Keychain error: {0}")]
+    #[error("Kesalahan keychain: {0}")]
     Keyring(#[from] keyring::Error),
     #[error("{0}")]
     Invalid(String),

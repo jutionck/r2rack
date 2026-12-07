@@ -4,12 +4,14 @@
 pub mod download;
 pub mod paths;
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
 
 use crate::accounts::account_client;
@@ -64,6 +66,8 @@ pub struct Job {
     pub files_failed: u64,
     pub bytes_total: u64,
     pub bytes_done: u64,
+    /// Part of `bytes_done` that was skipped (already synced), not transferred.
+    pub bytes_skipped: u64,
     pub error: Option<String>,
     pub failures: Vec<String>,
     pub created_at: i64,
@@ -72,6 +76,7 @@ pub struct Job {
 
 /// Shared, mutable state of one job.
 pub struct JobCtx {
+    id: String,
     job: Mutex<Job>,
     pub cancel: AtomicBool,
     dirty: AtomicBool,
@@ -107,6 +112,9 @@ impl JobCtx {
 
 pub struct Transfers {
     jobs: Mutex<Vec<Arc<JobCtx>>>,
+    /// Destinations the user picked in a native dialog. `enqueue_download` only writes
+    /// to one of these, so the webview alone can't choose where files land.
+    picked: Mutex<HashSet<String>>,
     job_slots: Arc<Semaphore>,
     pub file_slots: Arc<Semaphore>,
 }
@@ -115,6 +123,7 @@ impl Default for Transfers {
     fn default() -> Self {
         Self {
             jobs: Mutex::new(Vec::new()),
+            picked: Mutex::new(HashSet::new()),
             job_slots: Arc::new(Semaphore::new(MAX_JOBS)),
             file_slots: Arc::new(Semaphore::new(MAX_FILES)),
         }
@@ -167,6 +176,50 @@ pub struct DownloadRequest {
     pub label: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PickKind {
+    File,
+    Folder,
+    Zip,
+}
+
+/// Native save/folder dialog for a download destination. Returns None if dismissed.
+#[tauri::command]
+pub async fn pick_destination(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    kind: PickKind,
+    default_name: Option<String>,
+) -> AppResult<Option<String>> {
+    let dialog_app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let d = dialog_app.dialog().file();
+        match kind {
+            PickKind::Folder => d.set_title("Pilih folder tujuan").blocking_pick_folder(),
+            PickKind::File => {
+                let d = d.set_title("Simpan file");
+                match default_name {
+                    Some(n) => d.set_file_name(n).blocking_save_file(),
+                    None => d.blocking_save_file(),
+                }
+            }
+            PickKind::Zip => d
+                .set_title("Simpan sebagai ZIP")
+                .add_filter("ZIP", &["zip"])
+                .set_file_name(default_name.unwrap_or_else(|| "download.zip".into()))
+                .blocking_save_file(),
+        }
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?;
+    let Some(fp) = picked else { return Ok(None) };
+    let path = fp.into_path().map_err(|e| AppError::Other(e.to_string()))?;
+    let path = path.to_string_lossy().into_owned();
+    transfers.picked.lock().unwrap().insert(path.clone());
+    Ok(Some(path))
+}
+
 #[tauri::command]
 pub async fn enqueue_download(
     app: AppHandle,
@@ -174,10 +227,13 @@ pub async fn enqueue_download(
     req: DownloadRequest,
 ) -> AppResult<Job> {
     if req.selections.is_empty() {
-        return Err(AppError::Invalid("Tidak ada yang dipilih.".into()));
+        return Err(AppError::Invalid("Tidak ada yang dipilih".into()));
     }
     if req.mode == Mode::File && (req.selections.len() != 1 || req.selections[0].ends_with('/')) {
-        return Err(AppError::Invalid("Mode file hanya untuk satu objek.".into()));
+        return Err(AppError::Invalid("Mode file hanya untuk satu objek".into()));
+    }
+    if !transfers.picked.lock().unwrap().remove(&req.dest) {
+        return Err(AppError::Invalid("Pilih tujuan download lewat dialog".into()));
     }
     let (acc, client) = account_client(app.clone(), req.account_id.clone()).await?;
 
@@ -196,12 +252,14 @@ pub async fn enqueue_download(
         files_failed: 0,
         bytes_total: 0,
         bytes_done: 0,
+        bytes_skipped: 0,
         error: None,
         failures: Vec::new(),
         created_at: now_ms(),
         finished_at: None,
     };
     let ctx = Arc::new(JobCtx {
+        id: job.id.clone(),
         job: Mutex::new(job.clone()),
         cancel: AtomicBool::new(false),
         dirty: AtomicBool::new(true),
@@ -225,7 +283,7 @@ pub async fn enqueue_download(
                     Status::Error
                 }
                 Ok(()) if j.files_failed > 0 => {
-                    j.error = Some(format!("{} file gagal diunduh.", j.files_failed));
+                    j.error = Some(format!("{} file gagal diunduh", j.files_failed));
                     Status::Error
                 }
                 Ok(()) => Status::Done,
@@ -243,7 +301,7 @@ pub fn list_transfers(transfers: State<'_, Transfers>) -> Vec<Job> {
 
 #[tauri::command]
 pub fn cancel_transfer(transfers: State<'_, Transfers>, id: String) {
-    if let Some(c) = transfers.jobs.lock().unwrap().iter().find(|c| c.snapshot().id == id) {
+    if let Some(c) = transfers.jobs.lock().unwrap().iter().find(|c| c.id == id) {
         c.cancel.store(true, Ordering::Relaxed);
         c.update(|j| {
             if j.status == Status::Queued {
