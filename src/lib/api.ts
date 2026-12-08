@@ -11,6 +11,7 @@ const REMOTE = new Set([
   "preview_text",
   "plan_upload",
   "plan_copy",
+  "get_usage",
 ]);
 
 async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
@@ -31,6 +32,8 @@ export interface Account {
   accessKeyId: string;
   color: string;
   buckets: string[];
+  /** An analytics token is stored, so usage can be shown. */
+  hasAnalytics: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -43,6 +46,28 @@ export interface AccountInput {
   secretAccessKey?: string;
   color: string;
   buckets: string[];
+  /** Optional Cloudflare API token (Account Analytics Read); empty keeps the stored one. */
+  analyticsToken?: string;
+  clearAnalytics?: boolean;
+}
+
+export interface BucketUsage {
+  name: string;
+  bytes: number;
+  objects: number;
+}
+
+/** Storage now and operations since the start of the month (UTC), from Cloudflare analytics. */
+export interface Usage {
+  bytes: number;
+  objects: number;
+  buckets: BucketUsage[];
+  classA: number;
+  classB: number;
+  freeOps: number;
+  monthStart: string;
+  storageAt: string | null;
+  fetchedAt: number;
 }
 
 export interface TestResult {
@@ -236,6 +261,8 @@ export const api = {
   /** Starts a planned upload, copy or move; replace=false skips keys that already exist. */
   startPlan: (planId: string, replace: boolean) => invoke<Job>("start_plan", { planId, replace }),
   discardPlan: (planId: string) => invoke<void>("discard_plan", { planId }),
+  /** Cached for 10 minutes in Rust unless refresh is set. */
+  getUsage: (id: string, refresh = false) => invoke<Usage>("get_usage", { id, refresh }),
 };
 
 /** Tauri rejects with the serialized AppError (a string). */

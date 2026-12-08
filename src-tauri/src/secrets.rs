@@ -1,11 +1,17 @@
 //! Secret Access Keys live only in the OS keychain (macOS Keychain,
-//! Windows Credential Manager, Secret Service on Linux).
+//! Windows Credential Manager, Secret Service on Linux), as does the optional
+//! analytics API token (user `<account uuid>:analytics`).
 
 use keyring::Entry;
 
 use crate::error::{AppError, AppResult};
 
 const SERVICE: &str = "dev.r2rack.app";
+
+/// Keychain user for an account's optional Cloudflare analytics token.
+pub fn analytics_key(id: &str) -> String {
+    format!("{id}:analytics")
+}
 
 fn entry(id: &str) -> AppResult<Entry> {
     Ok(Entry::new(SERVICE, id)?)

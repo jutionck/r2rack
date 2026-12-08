@@ -3,18 +3,21 @@ import { Link, useNavigate } from "react-router";
 import { ChevronRight, Plus } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import AccountForm from "../components/AccountForm";
+import UsagePanel from "../components/UsagePanel";
 import Welcome from "../components/Welcome";
 import { AccountAvatar, AccountDot, Button, Notice, ProgressBar, Spinner, cx } from "../components/ui";
 import { bucketCache, session } from "../lib/browseCache";
 import { count, formatBytes } from "../lib/format";
 import { isFinished, useTransfers } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
+import type { Account } from "../lib/api";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
 export default function Dashboard() {
   const { accounts, loading, error, reload } = useAccounts();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Account | null>(null);
   const jobs = useTransfers();
   const navigate = useNavigate();
   const colors = Object.fromEntries(accounts.map((a) => [a.id, a.color]));
@@ -97,6 +100,8 @@ export default function Dashboard() {
               </div>
             </div>
 
+            <UsagePanel accounts={accounts} onEdit={setEditing} />
+
             {/* Recent transfers */}
             {jobs.length > 0 && (
               <div>
@@ -154,6 +159,17 @@ export default function Dashboard() {
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
+            reload();
+          }}
+        />
+      )}
+      {editing && (
+        <AccountForm
+          account={editing}
+          focusAnalytics
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
             reload();
           }}
         />

@@ -6,7 +6,9 @@ mod net;
 mod objects;
 mod r2_client;
 mod secrets;
+mod time;
 mod transfer;
+mod usage;
 
 use std::sync::Mutex;
 
@@ -25,6 +27,7 @@ pub fn run() {
             app.manage(accounts::AppState {
                 db: Mutex::new(conn),
                 clients: Default::default(),
+                usage: Default::default(),
             });
             transfer::spawn_ticker(app.handle().clone());
             Ok(())
@@ -63,6 +66,7 @@ pub fn run() {
             transfer::start_plan,
             transfer::discard_plan,
             net::check_network,
+            usage::get_usage,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

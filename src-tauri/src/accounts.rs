@@ -15,6 +15,7 @@ use crate::secrets;
 pub struct AppState {
     pub db: Mutex<Connection>,
     pub clients: ClientCache,
+    pub usage: crate::usage::UsageCache,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -27,6 +28,8 @@ pub struct Account {
     pub color: String,
     /// Manually entered bucket names (fallback for bucket-scoped tokens).
     pub buckets: Vec<String>,
+    /// An analytics token is stored in the keychain (usage dashboard).
+    pub has_analytics: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -43,6 +46,18 @@ pub struct AccountInput {
     pub color: String,
     #[serde(default)]
     pub buckets: Vec<String>,
+    /// Optional Cloudflare API token for usage analytics; empty keeps the stored one.
+    #[serde(default)]
+    pub analytics_token: Option<String>,
+    /// Remove the stored analytics token.
+    #[serde(default)]
+    pub clear_analytics: bool,
+}
+
+enum AnalyticsChange {
+    Keep,
+    Set(String),
+    Clear,
 }
 
 #[derive(Debug, Serialize)]
@@ -64,6 +79,7 @@ struct Clean {
     secret: Option<String>,
     color: String,
     buckets: Vec<String>,
+    analytics: AnalyticsChange,
 }
 
 fn is_hex(s: &str) -> bool {
@@ -115,7 +131,13 @@ fn clean(input: AccountInput) -> AppResult<Clean> {
         buckets.push(b);
     }
 
-    Ok(Clean { name, account_id, access_key_id, secret, color, buckets })
+    let analytics = match input.analytics_token.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => AnalyticsChange::Set(crate::usage::clean_token(t)?),
+        None if input.clear_analytics => AnalyticsChange::Clear,
+        None => AnalyticsChange::Keep,
+    };
+
+    Ok(Clean { name, account_id, access_key_id, secret, color, buckets, analytics })
 }
 
 // ---------- storage (pure, testable) ----------
@@ -136,6 +158,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Account> {
         access_key_id: r.get("access_key_id")?,
         color: r.get("color")?,
         buckets: serde_json::from_str(&buckets).unwrap_or_default(),
+        has_analytics: r.get::<_, i64>("has_analytics")? != 0,
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
     })
@@ -187,6 +210,36 @@ fn db_update(conn: &Connection, id: &str, c: &Clean) -> AppResult<()> {
     )?;
     if n == 0 {
         return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+fn db_set_analytics(conn: &Connection, id: &str, on: bool) -> AppResult<()> {
+    conn.execute("UPDATE accounts SET has_analytics = ?2 WHERE id = ?1", params![id, on as i64])?;
+    Ok(())
+}
+
+/// Store or remove the analytics token after the account row exists.
+fn apply_analytics(conn: &Connection, id: &str, change: &AnalyticsChange) -> AppResult<()> {
+    match change {
+        AnalyticsChange::Keep => Ok(()),
+        AnalyticsChange::Set(token) => {
+            secrets::set(&secrets::analytics_key(id), token)?;
+            db_set_analytics(conn, id, true)
+        }
+        AnalyticsChange::Clear => {
+            secrets::delete(&secrets::analytics_key(id))?;
+            db_set_analytics(conn, id, false)
+        }
+    }
+}
+
+/// A new analytics token must work before it is saved.
+async fn check_analytics(c: &Clean) -> AppResult<()> {
+    if let AnalyticsChange::Set(token) = &c.analytics {
+        crate::usage::fetch(&c.account_id, token)
+            .await
+            .map_err(|e| AppError::Invalid(format!("Analytics token: {e}")))?;
     }
     Ok(())
 }
@@ -273,6 +326,7 @@ pub async fn list_accounts(state: State<'_, AppState>) -> AppResult<Vec<Account>
 #[tauri::command]
 pub async fn create_account(app: AppHandle, input: AccountInput) -> AppResult<Account> {
     let c = clean(input)?;
+    check_analytics(&c).await?;
     blocking(move || {
         let secret = c
             .secret
@@ -286,6 +340,10 @@ pub async fn create_account(app: AppHandle, input: AccountInput) -> AppResult<Ac
             let _ = secrets::delete(&id);
             return Err(e);
         }
+        if let Err(e) = apply_analytics(&conn, &id, &c.analytics) {
+            // The account itself is saved; report the token problem.
+            return Err(AppError::Other(format!("The account was saved, but the analytics token wasn't: {e}")));
+        }
         db_get(&conn, &id)
     })
     .await
@@ -294,6 +352,7 @@ pub async fn create_account(app: AppHandle, input: AccountInput) -> AppResult<Ac
 #[tauri::command]
 pub async fn update_account(app: AppHandle, id: String, input: AccountInput) -> AppResult<Account> {
     let c = clean(input)?;
+    check_analytics(&c).await?;
     blocking(move || {
         let state = app.state::<AppState>();
         db_get(&state.db.lock().unwrap(), &id)?; // ensure it exists before touching keychain
@@ -302,7 +361,9 @@ pub async fn update_account(app: AppHandle, id: String, input: AccountInput) -> 
         }
         let conn = state.db.lock().unwrap();
         db_update(&conn, &id, &c)?;
+        apply_analytics(&conn, &id, &c.analytics)?;
         state.clients.invalidate(&id);
+        state.usage.forget(&id);
         db_get(&conn, &id)
     })
     .await
@@ -314,6 +375,8 @@ pub async fn delete_account(app: AppHandle, id: String) -> AppResult<()> {
         let state = app.state::<AppState>();
         db_delete(&state.db.lock().unwrap(), &id)?;
         state.clients.invalidate(&id);
+        state.usage.forget(&id);
+        secrets::delete(&secrets::analytics_key(&id))?;
         secrets::delete(&id)
     })
     .await
@@ -373,6 +436,8 @@ mod tests {
             secret_access_key: secret.map(Into::into),
             color: "#f6821f".into(),
             buckets: vec!["media".into(), " Media ".into(), "".into(), "backup-01".into()],
+            analytics_token: None,
+            clear_analytics: false,
         }
     }
 
@@ -417,6 +482,10 @@ mod tests {
             .query_row("SELECT group_concat(name || account_id || access_key_id || buckets) FROM accounts", [], |r| r.get(0))
             .unwrap();
         assert!(!dump.contains("topsecret"));
+
+        assert!(!acc.has_analytics);
+        db_set_analytics(&conn, "a1", true).unwrap();
+        assert!(db_get(&conn, "a1").unwrap().has_analytics);
 
         db_delete(&conn, "a1").unwrap();
         assert!(matches!(db_get(&conn, "a1"), Err(AppError::NotFound)));

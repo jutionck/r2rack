@@ -1,8 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, X } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ArrowUpRight, Check, X } from "lucide-react";
 import { api, errorMessage, type Account, type AccountInput, type TestResult } from "../lib/api";
 import TestResultNote from "./TestResultNote";
 import { Button, Field, IconButton, Notice, inputClass } from "./ui";
+
+export const ANALYTICS_TOKEN_DOCS =
+  "https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/";
 
 export const ACCOUNT_COLORS = [
   "#f6821f",
@@ -17,10 +21,13 @@ export const ACCOUNT_COLORS = [
 
 export default function AccountForm({
   account,
+  focusAnalytics,
   onClose,
   onSaved,
 }: {
   account?: Account;
+  /** Opened from the Dashboard's "Add token": start in the analytics field. */
+  focusAnalytics?: boolean;
   onClose: () => void;
   onSaved: (a: Account) => void;
 }) {
@@ -31,6 +38,9 @@ export default function AccountForm({
   const [secret, setSecret] = useState("");
   const [color, setColor] = useState(account?.color ?? ACCOUNT_COLORS[0]);
   const [buckets, setBuckets] = useState(account?.buckets.join(", ") ?? "");
+  const [analyticsToken, setAnalyticsToken] = useState("");
+  const [clearAnalytics, setClearAnalytics] = useState(false);
+  const hasAnalytics = !!account?.hasAnalytics && !clearAnalytics;
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -50,6 +60,8 @@ export default function AccountForm({
     secretAccessKey: secret || undefined,
     color,
     buckets: buckets.split(/[\s,]+/).filter(Boolean),
+    analyticsToken: analyticsToken || undefined,
+    clearAnalytics,
   });
 
   async function runTest() {
@@ -110,7 +122,7 @@ export default function AccountForm({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Personal, Client A"
-                autoFocus
+                autoFocus={!focusAnalytics}
                 required
               />
             </Field>
@@ -187,6 +199,59 @@ export default function AccountForm({
               spellCheck={false}
             />
           </Field>
+
+          <div className="border-t border-line pt-4">
+            <Field
+              label="Analytics token (optional)"
+              hint={
+                <>
+                  A Cloudflare API token with Account Analytics Read, used to show storage and operations on the
+                  Dashboard. Stored in the keychain.{" "}
+                  <button
+                    type="button"
+                    onClick={() => openUrl(ANALYTICS_TOKEN_DOCS)}
+                    className="inline-flex items-center gap-0.5 font-medium text-brand-ink hover:underline"
+                  >
+                    How to create one
+                    <ArrowUpRight size={12} />
+                  </button>
+                </>
+              }
+            >
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  className={`${inputClass} font-mono`}
+                  value={analyticsToken}
+                  onChange={(e) => {
+                    setAnalyticsToken(e.target.value);
+                    if (e.target.value) setClearAnalytics(false);
+                  }}
+                  placeholder={hasAnalytics ? "Stored in keychain" : ""}
+                  autoFocus={focusAnalytics}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                {hasAnalytics && !analyticsToken && (
+                  <Button type="button" variant="ghost" onClick={() => setClearAnalytics(true)}>
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </Field>
+            {clearAnalytics && (
+              <p className="mt-1 text-xs text-fg-3">
+                The token will be removed when you save.{" "}
+                <button
+                  type="button"
+                  onClick={() => setClearAnalytics(false)}
+                  className="font-medium text-brand-ink hover:underline"
+                >
+                  Keep it
+                </button>
+              </p>
+            )}
+          </div>
 
           {test && <TestResultNote result={test} />}
           {error && <Notice tone="error">{error}</Notice>}

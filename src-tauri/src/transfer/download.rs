@@ -496,26 +496,8 @@ async fn run_zip(
     finished
 }
 
-/// Civil (UTC) date-time from epoch millis.
-fn civil(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
-    let secs = ms.div_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let sod = secs.rem_euclid(86_400);
-    // Howard Hinnant's civil_from_days.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, (sod / 3600) as u32, (sod % 3600 / 60) as u32, (sod % 60) as u32)
-}
-
 fn zip_date(ms: i64) -> ZipDateTime {
-    let (y, mo, d, h, mi, s) = civil(ms);
+    let (y, mo, d, h, mi, s) = crate::time::civil(ms);
     ZipDateTimeBuilder::new()
         .year(y as i32)
         .month(mo)
@@ -529,15 +511,6 @@ fn zip_date(ms: i64) -> ZipDateTime {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-
-    #[test]
-    fn civil_dates() {
-        assert_eq!(civil(0), (1970, 1, 1, 0, 0, 0));
-        // 2024-02-29T13:45:30Z
-        assert_eq!(civil(1_709_214_330_000), (2024, 2, 29, 13, 45, 30));
-        // 2000-03-01T00:00:00Z
-        assert_eq!(civil(951_868_800_000), (2000, 3, 1, 0, 0, 0));
-    }
 
     #[test]
     fn md5_matches_known_value() {

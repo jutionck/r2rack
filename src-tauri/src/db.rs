@@ -17,6 +17,8 @@ const MIGRATIONS: &[&str] = &[
         created_at    INTEGER NOT NULL,
         updated_at    INTEGER NOT NULL
     );",
+    // v2: whether an analytics token is in the keychain (the token itself never is here).
+    "ALTER TABLE accounts ADD COLUMN has_analytics INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> AppResult<Connection> {
