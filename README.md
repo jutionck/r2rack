@@ -90,10 +90,14 @@ chmod +x r2rack_<version>_amd64.AppImage
 
 r2rack stores secrets through the Secret Service API, so it needs a running keyring such as GNOME Keyring or KWallet. Most desktop environments start one automatically. The AppImage also needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04).
 
+### Updates
+
+r2rack checks GitHub Releases for a new version once, a few seconds after it starts, and you can check again on the About page. When one is out, a strip at the top offers **Install and restart**. Updates are signed, and r2rack refuses any update whose signature doesn't match the project's key. On Linux, updating a `.deb` or `.rpm` install asks for your password.
+
 ## How your credentials are handled
 
 - The Secret Access Key and the optional analytics token are stored in the operating system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Account names and IDs are kept in a local SQLite database without the secret.
-- r2rack has no server. The app signs requests locally and talks to `https://<account_id>.r2.cloudflarestorage.com` over HTTPS (and `https://api.cloudflare.com` for usage analytics); files stream directly between your disk and R2.
+- r2rack has no server. The app signs requests locally and talks to `https://<account_id>.r2.cloudflarestorage.com` over HTTPS (and `https://api.cloudflare.com` for usage analytics, `github.com` for update checks); files stream directly between your disk and R2.
 - List operations are billed by Cloudflare as Class A operations, so r2rack never refreshes listings in the background. Listings are cached for the session and reloaded only when you ask.
 
 ## API tokens
@@ -125,7 +129,9 @@ cd src-tauri && cargo test
 
 1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
 2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. CI builds every installer and attaches them to a draft release. Review it on GitHub and publish. Versions below 1.0 are marked as pre-releases.
+3. CI builds every installer, signs the update bundles and attaches them with `latest.json` to a draft release. Review it on GitHub, check that the tag is `vX.Y.Z`, and publish. Releases are not marked as pre-releases, because the updater only reads the latest full release.
+
+Signing update bundles needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (from `pnpm tauri signer generate`). The matching public key is in `src-tauri/tauri.conf.json`. Only tag builds create update bundles (`src-tauri/tauri.release.conf.json`), so local builds and pull requests don't need the key.
 
 The design system and copy rules are in [`docs/DESIGN.md`](docs/DESIGN.md); the roadmap is in [`docs/PLAN.md`](docs/PLAN.md).
 

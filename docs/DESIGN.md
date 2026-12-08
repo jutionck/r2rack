@@ -251,6 +251,7 @@ Other components:
 Page-level pieces:
 - `PageHeader`: draggable 52px toolbar with the title and at most one primary action
 - `NetworkBanner`: shows itself when offline or unstable
+- `UpdateBanner`: 40px strip under it when a new version is out: version, what installing does (restarts, cancels running transfers), "What's new" (ghost, opens the release), "Install and restart" (secondary) and a close button for this session. While installing it shows download progress
 - `Sidebar`: dark shell; logo row, nav, and a footer with the theme switch, connection status and security note
 
 ## Copy (English)
