@@ -21,6 +21,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(transfer::Transfers::default())
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(&dir.join("r2rack.db"))?;

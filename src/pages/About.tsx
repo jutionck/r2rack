@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowUpRight, Coffee, GitFork, Star } from "lucide-react";
+import { ArrowUpRight, Coffee, GitFork, RefreshCw, Star } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import { Mark } from "../components/Sidebar";
-import { Button } from "../components/ui";
+import { Button, cx } from "../components/ui";
 import { DEVELOPER, ISSUES_URL, REPO, REPO_URL, TRAKTEER_URL, useRepoStats } from "../lib/project";
+import { checkForUpdates, installUpdate, useUpdate } from "../lib/updates";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
 export default function About() {
   const [version, setVersion] = useState("");
   const stats = useRepoStats();
+  const update = useUpdate();
 
   useEffect(() => {
     getVersion().then(setVersion, () => {});
@@ -37,7 +39,37 @@ export default function About() {
             stored in this device's keychain, and files download directly from R2.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-raised px-4 py-3 ring-1 ring-line">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
+            <p
+              className={cx("min-w-0 text-sm", update.status === "error" ? "text-danger-ink" : "text-fg-2")}
+              role="status"
+            >
+              {update.status === "available"
+                ? `Version ${update.version} is available`
+                : update.status === "installing"
+                  ? `Installing version ${update.version}. The app restarts when it's done`
+                  : update.status === "current"
+                    ? "r2rack is up to date"
+                    : update.status === "error"
+                      ? update.error
+                      : "Updates are downloaded from GitHub Releases and checked against the project's signing key"}
+            </p>
+            {update.status === "available" ? (
+              <Button onClick={installUpdate}>
+                Install and restart
+              </Button>
+            ) : (
+              <Button
+                icon={<RefreshCw size={16} />}
+                loading={update.status === "checking" || update.status === "installing"}
+                onClick={() => checkForUpdates()}
+              >
+                Check for updates
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-raised px-4 py-3 ring-1 ring-line">
             <div className="flex min-w-0 items-center gap-3">
               <GitHubMark />
               <div className="min-w-0">

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window. Kept narrow: links only to the project's own sites, no dialog from JS (download destinations are picked in Rust)",
+  "description": "Capability for the main window. Kept narrow: updates only from the signed GitHub release feed, links only to the project's own sites, no dialog from JS (download destinations are picked in Rust)",
   "windows": [
     "main"
   ],
@@ -9,12 +9,21 @@
     "core:default",
     "core:window:allow-start-dragging",
     "opener:allow-reveal-item-in-dir",
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "process:allow-restart",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://github.com/*" },
-        { "url": "https://trakteer.id/*" },
-        { "url": "https://developers.cloudflare.com/*" }
+        {
+          "url": "https://github.com/*"
+        },
+        {
+          "url": "https://trakteer.id/*"
+        },
+        {
+          "url": "https://developers.cloudflare.com/*"
+        }
       ]
     }
   ]

@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import Sidebar from "./components/Sidebar";
 import NetworkBanner from "./components/NetworkBanner";
+import UpdateBanner from "./components/UpdateBanner";
 import Dashboard from "./pages/Dashboard";
 import Browser from "./pages/Browser";
 import Transfers from "./pages/Transfers";
@@ -14,6 +15,7 @@ export default function App() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
         <NetworkBanner />
+        <UpdateBanner />
         {/* One short fade per page change; nothing else animates on load. */}
         <div key={pathname} className="animate-fade min-h-0 flex-1 overflow-auto">
           <Routes>
