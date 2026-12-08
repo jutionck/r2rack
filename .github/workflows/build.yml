@@ -65,13 +65,17 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the update bundles; only release (tag) builds create them.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'r2rack __VERSION__' || '' }}
           releaseBody: "Download the installer for your system below. See the [install guide](https://github.com/${{ github.repository }}#install) for the first-launch steps on macOS and Windows."
           releaseDraft: true
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
-          args: ${{ matrix.args }}
+          # Not a pre-release: the updater reads /releases/latest, which skips pre-releases.
+          prerelease: false
+          args: ${{ matrix.args }} ${{ startsWith(github.ref, 'refs/tags/v') && '--config src-tauri/tauri.release.conf.json' || '' }}
 
       - name: Upload artifacts (non-release builds)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
