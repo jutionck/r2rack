@@ -30,18 +30,18 @@ src-tauri/src/
     download.rs – folder sync (keeps structure) and ZIP mode (STORE, streaming)
     upload.rs   – single PUT up to 8 MiB, multipart above that (Content-MD5 on every request)
     copy.rs     – same account: CopyObject/UploadPartCopy; across accounts: stream GET→PUT/multipart, resuming the GET
-  quota.rs      – usage per bucket/account, cached
+  usage.rs      – storage per bucket and operations this month from Cloudflare GraphQL Analytics, cached 10 min
   events.rs     – emit progress to the frontend (tauri::Emitter)
 src/ (React)
-  pages: Dashboard (account cards + quota bars), Browser (account→bucket→folder tree), Transfers (queue)
+  pages: Dashboard (account cards + usage meters), Browser (account→bucket→folder tree), Transfers (queue)
 ```
 
 ## Important technical notes
 1. **Token permissions**: `ListBuckets` needs an R2 token with "Admin Read & Write" (or Admin Read) permission. A bucket-scoped token can't list buckets. Onboarding should explain this and let the user add bucket names manually as a fallback.
 2. **Quota monitoring**:
-   - Default: sum object sizes via `ListObjectsV2`, cached in SQLite with a manual refresh button. Warning: List is a **Class A** operation (1M/month free), so it shouldn't refresh automatically too often.
-   - Optional (more accurate, cheaper): a Cloudflare API token with "Account Analytics: Read", queried through GraphQL `r2StorageAdaptiveGroups`.
-   - Show a bar such as "7.2 / 10 GB", with a warning at ≥ 80%.
+   - Decided: Cloudflare GraphQL Analytics only. An optional per-account Cloudflare API token with "Account Analytics: Read" (keychain, checked with a real query before it is saved). `r2StorageAdaptiveGroups` gives the latest size and object count per bucket, `r2OperationsAdaptiveGroups` the operations since the start of the month (UTC), split into Class A, Class B and free by action type. Summing object sizes with `ListObjectsV2` was dropped: it costs Class A operations and gets slow on large buckets.
+   - Each account is shown against its own free tier (10 GB-month, 1M Class A, 10M Class B). Nothing is summed across accounts.
+   - Bars such as "8.8 GB 88%", red from 80%. Results are cached 10 minutes in Rust; refresh is manual.
 3. **Bulk download**: two modes. (a) Sync to a local folder, skipping files whose size and ETag already match. (b) ZIP using STORE mode (no compression), streamed so it doesn't eat RAM. Concurrency defaults to 4–8 parallel transfers.
 4. **Cross-account transfer**: S3 has no server-side copy between accounts, so the app streams GET to a multipart PUT through itself (bytes flow through the user's internet). Within one account, use CopyObject; above 5 GB, use UploadPartCopy.
 5. **Security**: secrets only live in the OS keychain, never in plain files or logs. Exporting and importing the account config should be encrypted with a password, or exclude secrets entirely.
@@ -53,7 +53,7 @@ src/ (React)
 4. **Done.** Transfer queue + bulk download (folder and ZIP) with a progress UI.
 5. **Done.** Upload (drag and drop) + multipart; asks before replacing existing objects (Replace / Skip existing / Cancel).
 6. **Done.** Copy/move between buckets and accounts; server-side within one account, streamed between accounts, asks before replacing, a move deletes each original only after its copy succeeded.
-7. Quota dashboard (listing + optional GraphQL).
+7. **Done.** Usage dashboard from Cloudflare GraphQL Analytics: storage per bucket and Class A/B operations this month, per account, with an optional analytics token.
 8. Release: README (English only, by decision), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. Partly done: v0.1.0 is on GitHub Releases with installers for all three systems, English README with install guide and screenshots, disclaimer and MIT license. Still open: updater, code signing. macOS signing and notarization need an Apple Developer account ($99/year); without one, document the Gatekeeper workaround.
 
 ## Verification

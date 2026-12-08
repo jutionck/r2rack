@@ -2,7 +2,7 @@
 
 An open-source desktop app for managing many Cloudflare R2 accounts with API tokens, without logging in to the Cloudflare dashboard. Built with Tauri, Rust and React; runs on macOS, Windows and Linux.
 
-> **Status: early development.** Browsing, downloading, uploading, and copying or moving between buckets and accounts work. The storage dashboard is planned. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
+> **Status: early development.** Browsing, downloading, uploading, copying or moving between buckets and accounts, and the usage dashboard work. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browser-dark.png">
@@ -37,11 +37,8 @@ Available now:
 - Upload files or whole folders with the Upload button or by dragging them onto the window. Large files go up in parts, and r2rack asks before replacing objects that already exist
 - Copy or move files and folders to another folder, bucket or account. Inside one account R2 copies on its side; between accounts the data streams through your computer
 - A background transfer queue with progress, retries, resume for ZIP entries, and cancel
+- Storage per bucket and operations this month for each account, compared with that account's free tier (needs an optional analytics token, see below)
 - Light and dark themes
-
-Planned:
-
-- Storage usage per account
 
 ## Install
 
@@ -95,8 +92,8 @@ r2rack stores secrets through the Secret Service API, so it needs a running keyr
 
 ## How your credentials are handled
 
-- The Secret Access Key is stored in the operating system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Account names and IDs are kept in a local SQLite database without the secret.
-- r2rack has no server. The app signs requests locally and talks to `https://<account_id>.r2.cloudflarestorage.com` over HTTPS; files stream directly between your disk and R2.
+- The Secret Access Key and the optional analytics token are stored in the operating system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Account names and IDs are kept in a local SQLite database without the secret.
+- r2rack has no server. The app signs requests locally and talks to `https://<account_id>.r2.cloudflarestorage.com` over HTTPS (and `https://api.cloudflare.com` for usage analytics); files stream directly between your disk and R2.
 - List operations are billed by Cloudflare as Class A operations, so r2rack never refreshes listings in the background. Listings are cached for the session and reloaded only when you ask.
 
 ## API tokens
@@ -106,6 +103,12 @@ Create a token in the Cloudflare dashboard under **R2 → Manage R2 API Tokens**
 - **Admin Read & Write** lets r2rack list every bucket in the account and upload. **Admin Read** is enough if you only browse and download.
 - A token scoped to specific buckets can't list buckets. Enter the bucket names manually when you add the account. Give it **Object Read & Write** to upload.
 - Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so its token needs write access there too.
+
+### Analytics token (optional)
+
+The usage dashboard reads Cloudflare's GraphQL Analytics API, which R2 API tokens can't access. To see storage and operations for an account, create a Cloudflare API token under **My Profile → API Tokens → Create token**. Choose **Start from scratch → Start with an Account policy**, pick that account, and add the permission **Account Analytics → Read**. Paste it in the account's **Analytics token** field. r2rack checks it with one query before saving and stores it in the keychain like the secret key.
+
+Analytics queries are not R2 operations and are not billed. Results are cached for 10 minutes. Storage figures come from Cloudflare's periodic samples, so they can lag behind recent uploads.
 
 ## Development
 
