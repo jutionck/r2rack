@@ -97,6 +97,16 @@ pub async fn presign_get(client: &Client, bucket: &str, key: &str, secs: u64) ->
     Ok(req.uri().to_string())
 }
 
+/// Longest a share link can work: SigV4 presigned URLs are limited to 7 days.
+const SHARE_MAX_SECS: u64 = 7 * 24 * 3600;
+
+/// A download link anyone can use until it expires (signed locally, no request to R2).
+#[tauri::command]
+pub async fn create_share_link(app: AppHandle, id: String, bucket: String, key: String, secs: u64) -> AppResult<String> {
+    let (_, client) = account_client(app, id).await?;
+    presign_get(&client, &bucket, &key, secs.clamp(60, SHARE_MAX_SECS)).await
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextPreview {

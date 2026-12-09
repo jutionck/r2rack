@@ -248,6 +248,9 @@ export const api = {
   /** contentType overrides the response type, e.g. force a PDF to render as a PDF. */
   presignObject: (id: string, bucket: string, key: string, contentType?: string) =>
     invoke<string>("presign_object", { id, bucket, key, contentType: contentType ?? null }),
+  /** A download link for sharing, valid for `secs` seconds (60 s to 7 days). */
+  createShareLink: (id: string, bucket: string, key: string, secs: number) =>
+    invoke<string>("create_share_link", { id, bucket, key, secs }),
   previewText: (id: string, bucket: string, key: string) =>
     invoke<TextPreview>("preview_text", { id, bucket, key }),
   /** Native dialog in Rust; only a path picked here is accepted by enqueueDownload. */

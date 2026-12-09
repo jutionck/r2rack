@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Menu, MenuItem as NativeItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import PageHeader from "../components/PageHeader";
 import FileDetail from "../components/FileDetail";
 import ConflictConfirm, { type WriteVerb } from "../components/ConflictConfirm";
@@ -32,7 +34,7 @@ import RenameDialog from "../components/RenameDialog";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
-import { downloadBulk, type BulkDownload } from "../lib/download";
+import { downloadBulk, downloadFile, type BulkDownload } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
 import { onWriteFinished, upsertJob } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
@@ -346,10 +348,12 @@ function ObjectView({
         .join("")
     : null;
 
-  function bulkParams(): BulkDownload {
+  /** `sel` overrides the checked set (a right-click acts before React re-renders). */
+  function bulkParams(sel?: string[]): BulkDownload {
     const base = { accountId: location.accountId, bucket: location.bucket };
-    if (checked.size > 0) {
-      const selections = [...checked];
+    const picked = sel ?? [...checked];
+    if (picked.length > 0) {
+      const selections = picked;
       const single = selections.length === 1 ? selections[0].slice(location.prefix.length).replace(/\/$/, "") : null;
       return {
         ...base,
@@ -382,11 +386,11 @@ function ObjectView({
     };
   }
 
-  async function startBulk(mode: "folder" | "zip") {
+  async function startBulk(mode: "folder" | "zip", sel?: string[]) {
     setNotice(null);
     setStarting(true);
     try {
-      const job = await downloadBulk(mode, bulkParams());
+      const job = await downloadBulk(mode, bulkParams(sel));
       if (job) {
         setChecked(new Set());
         setNotice({ ok: true, text: `Added to queue: ${job.label}` });
@@ -532,10 +536,10 @@ function ObjectView({
     }
   }
 
-  async function planDelete() {
+  async function planDelete(sel?: string[]) {
     setPlanning(true);
     setNotice(null);
-    const selections = [...checked];
+    const selections = sel ?? [...checked];
     const names = selections.map((s) => s.slice(location.prefix.length));
     try {
       const label =
@@ -569,6 +573,95 @@ function ObjectView({
       setDeleteBusy(false);
       setDeleting(null);
     }
+  }
+
+  // --- Right-click menu ---------------------------------------------------
+  async function copyText(text: string, done: string) {
+    try {
+      await writeText(text);
+      setNotice({ ok: true, text: done });
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    }
+  }
+
+  async function shareLink(key: string, secs: number, span: string) {
+    try {
+      const url = await api.createShareLink(location.accountId, location.bucket, key, secs);
+      await copyText(url, `Link copied, works for ${span}`);
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    }
+  }
+
+  /** Native menu for a row (or the empty area when `row` is null). */
+  async function openMenu(e: React.MouseEvent, row: Row | null) {
+    e.preventDefault();
+    e.stopPropagation();
+    const sep = () => PredefinedMenuItem.new({ item: "Separator" });
+    const item = (text: string, action: () => void, enabled = true) => NativeItem.new({ text, action, enabled });
+    let items;
+    if (!row) {
+      items = [
+        await item("Upload files…", () => pickUpload(false), !checking),
+        await item("Upload folder…", () => pickUpload(true), !checking),
+        await sep(),
+        await item("Select all", () => setChecked(new Set(rows.map(rowId))), rows.length > 0),
+        await item("Reload", () => fetchFirst()),
+      ];
+    } else {
+      const id = rowId(row);
+      // Right-click on a checked row acts on the whole selection, otherwise on that row alone.
+      const sel = checked.has(id) ? [...checked] : [id];
+      if (!checked.has(id)) setChecked(new Set(sel));
+      const many = sel.length > 1;
+      const head = [];
+      if (many) {
+        head.push(
+          await item("Download to folder…", () => startBulk("folder", sel)),
+          await item("Download as ZIP…", () => startBulk("zip", sel)),
+        );
+      } else if (row.type === "folder") {
+        head.push(
+          await item("Open", () => goPrefix(row.prefix)),
+          await sep(),
+          await item("Download to folder…", () => startBulk("folder", sel)),
+          await item("Download as ZIP…", () => startBulk("zip", sel)),
+          await item("Copy path", () => copyText(row.prefix, "Path copied")),
+        );
+      } else {
+        const links = await Submenu.new({
+          text: "Copy download link",
+          items: [
+            await item("Works for 1 hour", () => shareLink(row.key, 3600, "1 hour")),
+            await item("Works for 1 day", () => shareLink(row.key, 86400, "1 day")),
+            await item("Works for 7 days", () => shareLink(row.key, 7 * 86400, "7 days")),
+          ],
+        });
+        head.push(
+          await item("Show details", () => setSelected({ key: row.key, name: row.name })),
+          await sep(),
+          await item("Download…", () =>
+            downloadFile(location.accountId, location.bucket, row.key, row.name)
+              .then((job) => job && setNotice({ ok: true, text: `Added to queue: ${job.label}` }))
+              .catch((err) => setNotice({ ok: false, text: errorMessage(err) })),
+          ),
+          links,
+          await item("Copy path", () => copyText(row.key, "Path copied")),
+        );
+      }
+      items = [
+        ...head,
+        await sep(),
+        await item("Copy to…", () => setPicking("copy")),
+        await item("Move to…", () => setPicking("move")),
+        ...(many ? [] : [await item("Rename…", () => setRenaming(id))]),
+        await sep(),
+        await item(many ? `Delete ${count(sel.length, "item")}…` : "Delete…", () => planDelete(sel), !planning),
+      ];
+    }
+    const menu = await Menu.new({ items });
+    await menu.popup();
   }
 
   const wide = useMediaQuery("(min-width: 1280px)");
@@ -699,7 +792,7 @@ function ObjectView({
                     icon: <Trash2 size={16} />,
                     title: "Delete…",
                     description: "Asks first. Deletes can't be undone",
-                    onClick: planDelete,
+                    onClick: () => planDelete(),
                   },
                 ]}
               />
@@ -865,11 +958,14 @@ function ObjectView({
               <Notice tone="error">{state.error}</Notice>
             </div>
           ) : rows.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
+            <div
+              className="flex flex-1 items-center justify-center text-sm text-fg-3"
+              onContextMenu={(e) => openMenu(e, null)}
+            >
               {filter ? "Nothing matches the filter" : "Empty folder. Drop files here or use Upload"}
             </div>
           ) : (
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto" onContextMenu={(e) => openMenu(e, null)}>
               <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
                 {virtualizer.getVirtualItems().map((v) => {
                   const row = rows[v.index];
@@ -884,6 +980,7 @@ function ObjectView({
                         isChecked || isOpen ? "bg-brand-soft" : "hover:bg-raised",
                       )}
                       style={{ height: v.size, transform: `translateY(${v.start}px)` }}
+                      onContextMenu={(e) => openMenu(e, row)}
                     >
                       <span className="flex w-8 shrink-0 justify-center">
                         <input

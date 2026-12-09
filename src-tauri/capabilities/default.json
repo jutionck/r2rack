@@ -9,6 +9,7 @@
     "core:default",
     "core:window:allow-start-dragging",
     "opener:allow-reveal-item-in-dir",
+    "clipboard-manager:allow-write-text",
     "updater:allow-check",
     "updater:allow-download-and-install",
     "process:allow-restart",

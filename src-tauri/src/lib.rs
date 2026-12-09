@@ -26,6 +26,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(transfer::Transfers::default())
         .setup(|app| {
             #[cfg(desktop)]
@@ -72,6 +73,7 @@ pub fn run() {
             objects::head_object,
             objects::presign_object,
             objects::preview_text,
+            objects::create_share_link,
             transfer::pick_destination,
             transfer::enqueue_download,
             transfer::list_transfers,
