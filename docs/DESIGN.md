@@ -200,6 +200,7 @@ r2rack should feel like a desktop app. These are enforced globally in `src/index
 - **No rubber-band scrolling** (`overscroll-behavior: none`) and no dragging images or links out of the window.
 - **Release builds only:**
   - No browser context menu, except in inputs and `.select-text` content.
+- **Right-click menus are native** (`Menu` from `@tauri-apps/api/menu`), never a webview-drawn menu. Browser rows: a file gets Show details, Download…, Copy download link (1 hour / 1 day / 7 days), Copy path; a folder gets Open, Download to folder…, Download as ZIP…, Copy path; both then Copy to…, Move to…, Rename…, Delete…. Right-clicking a checked row acts on the whole selection (download, copy, move, `Delete N items…`); an unchecked row replaces the selection. Empty area: Upload files…, Upload folder…, Select all, Reload. Copy actions write through the clipboard plugin and confirm with a notice (`Link copied, works for 1 day`).
   - Cmd/Ctrl+R and F5 do nothing.
 - **Text selection** is off by default. Opt in with `select-text` for keys, ETags, previews and inputs.
 - **Pages don't carry web-style taglines or hero copy.** Explanations belong where they are needed (empty states, hints, the Accounts security note).
