@@ -271,7 +271,15 @@ export const api = {
   discardPlan: (planId: string) => invoke<void>("discard_plan", { planId }),
   /** Cached for 10 minutes in Rust unless refresh is set. */
   getUsage: (id: string, refresh = false) => invoke<Usage>("get_usage", { id, refresh }),
+  getMcpSettings: () => invoke<McpSettings>("get_mcp_settings"),
+  setMcpEnabled: (enabled: boolean) => invoke<void>("set_mcp_enabled", { enabled }),
 };
+
+/** Read-only MCP server (`r2rack mcp`). `command` is this executable's path. */
+export interface McpSettings {
+  enabled: boolean;
+  command: string;
+}
 
 /** Tauri rejects with the serialized AppError (a string). */
 export function errorMessage(e: unknown): string {

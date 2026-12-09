@@ -2,6 +2,7 @@ mod accounts;
 mod browse;
 mod db;
 mod error;
+mod mcp;
 mod net;
 mod objects;
 mod r2_client;
@@ -13,6 +14,11 @@ mod usage;
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
+
+/// `r2rack mcp`: run the read-only MCP server on stdio instead of the app.
+pub fn run_mcp() -> i32 {
+    mcp::run()
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -74,6 +80,8 @@ pub fn run() {
             transfer::discard_plan,
             net::check_network,
             usage::get_usage,
+            mcp::get_mcp_settings,
+            mcp::set_mcp_enabled,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

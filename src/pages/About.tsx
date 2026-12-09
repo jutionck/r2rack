@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Coffee, GitFork, RefreshCw, Star } from "lucide-react";
+import McpCard from "../components/McpCard";
 import PageHeader from "../components/PageHeader";
 import { Mark } from "../components/Sidebar";
 import { Button, cx } from "../components/ui";
@@ -27,92 +28,95 @@ export default function About() {
     <>
       <PageHeader title="About" />
       <section className="grid max-w-5xl items-start gap-4 p-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* The app */}
-        <div className="card p-6">
-          <div className="flex items-center gap-4">
-            <Mark size={40} />
-            <div>
-              <h2 className="text-lg font-medium">r2rack</h2>
-              <p className="font-mono text-xs text-fg-3">
-                {version && `Version ${version} · `}MIT license
-                {version && (
-                  <>
-                    {" · "}
-                    <button onClick={() => setNotes(true)} className="font-sans font-medium text-brand-ink hover:underline">
-                      What's new
-                    </button>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <p className="mt-4 max-w-xl text-sm text-fg-2">
-            An open-source desktop app for managing many Cloudflare R2 accounts with API tokens. Credentials are
-            stored in this device's keychain, and files download directly from R2.
-          </p>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
-            <p
-              className={cx("min-w-0 text-sm", update.status === "error" ? "text-danger-ink" : "text-fg-2")}
-              role="status"
-            >
-              {update.status === "available"
-                ? `Version ${update.version} is available`
-                : update.status === "installing"
-                  ? `Installing version ${update.version}. The app restarts when it's done`
-                  : update.status === "current"
-                    ? "r2rack is up to date"
-                    : update.status === "error"
-                      ? update.error
-                      : "Updates are downloaded from GitHub Releases and checked against the project's signing key"}
-            </p>
-            {update.status === "available" ? (
-              <Button onClick={installUpdate}>
-                Install and restart
-              </Button>
-            ) : (
-              <Button
-                icon={<RefreshCw size={16} />}
-                loading={update.status === "checking" || update.status === "installing"}
-                onClick={() => checkForUpdates()}
-              >
-                Check for updates
-              </Button>
-            )}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-raised px-4 py-3 ring-1 ring-line">
-            <div className="flex min-w-0 items-center gap-3">
-              <GitHubMark />
-              <div className="min-w-0">
-                <p className="truncate font-mono text-sm">{REPO}</p>
-                {stats && (
-                  <p className="mt-0.5 flex items-center gap-3 text-xs text-fg-2 tabular-nums">
-                    <span className="flex items-center gap-1" title="Star">
-                      <Star size={14} className="text-fg-3" />
-                      {n(stats.stars)} stars
-                    </span>
-                    <span className="flex items-center gap-1" title="Fork">
-                      <GitFork size={14} className="text-fg-3" />
-                      {n(stats.forks)} forks
-                    </span>
-                  </p>
-                )}
+        <div className="min-w-0 space-y-4">
+          {/* The app */}
+          <div className="card p-6">
+            <div className="flex items-center gap-4">
+              <Mark size={40} />
+              <div>
+                <h2 className="text-lg font-medium">r2rack</h2>
+                <p className="font-mono text-xs text-fg-3">
+                  {version && `Version ${version} · `}MIT license
+                  {version && (
+                    <>
+                      {" · "}
+                      <button onClick={() => setNotes(true)} className="font-sans font-medium text-brand-ink hover:underline">
+                        What's new
+                      </button>
+                    </>
+                  )}
+                </p>
               </div>
             </div>
-            <Button icon={<ArrowUpRight size={16} />} onClick={() => openUrl(REPO_URL)}>
-              Open on GitHub
-            </Button>
-          </div>
+            <p className="mt-4 max-w-xl text-sm text-fg-2">
+              An open-source desktop app for managing many Cloudflare R2 accounts with API tokens. Credentials are
+              stored in this device's keychain, and files download directly from R2.
+            </p>
 
-          <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-xs text-fg-3">
-            <button className="flex items-center gap-1 hover:text-fg" onClick={() => openUrl(ISSUES_URL)}>
-              Report an issue
-              <ArrowUpRight size={14} />
-            </button>
-            <span>Built with Tauri, React and Rust</span>
-            <span>Not affiliated with Cloudflare</span>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
+              <p
+                className={cx("min-w-0 text-sm", update.status === "error" ? "text-danger-ink" : "text-fg-2")}
+                role="status"
+              >
+                {update.status === "available"
+                  ? `Version ${update.version} is available`
+                  : update.status === "installing"
+                    ? `Installing version ${update.version}. The app restarts when it's done`
+                    : update.status === "current"
+                      ? "r2rack is up to date"
+                      : update.status === "error"
+                        ? update.error
+                        : "Updates are downloaded from GitHub Releases and checked against the project's signing key"}
+              </p>
+              {update.status === "available" ? (
+                <Button onClick={installUpdate}>
+                  Install and restart
+                </Button>
+              ) : (
+                <Button
+                  icon={<RefreshCw size={16} />}
+                  loading={update.status === "checking" || update.status === "installing"}
+                  onClick={() => checkForUpdates()}
+                >
+                  Check for updates
+                </Button>
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-raised px-4 py-3 ring-1 ring-line">
+              <div className="flex min-w-0 items-center gap-3">
+                <GitHubMark />
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm">{REPO}</p>
+                  {stats && (
+                    <p className="mt-0.5 flex items-center gap-3 text-xs text-fg-2 tabular-nums">
+                      <span className="flex items-center gap-1" title="Star">
+                        <Star size={14} className="text-fg-3" />
+                        {n(stats.stars)} stars
+                      </span>
+                      <span className="flex items-center gap-1" title="Fork">
+                        <GitFork size={14} className="text-fg-3" />
+                        {n(stats.forks)} forks
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </div>
+              <Button icon={<ArrowUpRight size={16} />} onClick={() => openUrl(REPO_URL)}>
+                Open on GitHub
+              </Button>
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-xs text-fg-3">
+              <button className="flex items-center gap-1 hover:text-fg" onClick={() => openUrl(ISSUES_URL)}>
+                Report an issue
+                <ArrowUpRight size={14} />
+              </button>
+              <span>Built with Tauri, React and Rust</span>
+              <span>Not affiliated with Cloudflare</span>
+            </div>
           </div>
+          <McpCard />
         </div>
 
         <div className="space-y-4">
