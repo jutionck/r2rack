@@ -2,7 +2,7 @@
   "name": "r2rack",
   "license": "MIT",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "packageManager": "pnpm@11.13.1",
   "scripts": {
