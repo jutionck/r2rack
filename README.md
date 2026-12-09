@@ -114,7 +114,7 @@ You can just ask in plain words, or use the shortcuts r2rack offers as MCP promp
 |---|---|---|
 | `usage` | account (optional) | Storage and operations this month for each account, against that account's own free tier |
 | `browse` | account, bucket and folder (optional) | Buckets of an account, or one folder of a bucket |
-| `find` | account, bucket, name, folder (optional) | Looks for a file by name with at most 10 listings |
+| `find` | account, bucket, name, folder (optional) | Looks for files or folders by any part of the name (no file type needed), with at most 10 listings |
 | `read` | account, bucket, key | Reads a text file and summarizes it |
 | `link` | account, bucket, key | A download link that works for 1 hour |
 
