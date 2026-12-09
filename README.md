@@ -137,7 +137,7 @@ The design system and copy rules are in [`docs/DESIGN.md`](docs/DESIGN.md); the 
 
 ## Contributing
 
-Issues and pull requests are welcome. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`, ...).
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, how the code is organized and the ground rules. Questions and ideas go to [Discussions](https://github.com/jutionck/r2rack/discussions).
 
 ## Support
 

@@ -1,0 +1,63 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste a Secret Access Key, API token or Account ID** in this form, and blur them in screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Browser and select a bucket
+        2. Check 3 folders and choose Download → ZIP
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: The exact text shown in the app, if any.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: r2rack version
+      description: Shown on the About page.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 11
+        - Windows 10
+        - Linux (.deb)
+        - Linux (.rpm)
+        - Linux (AppImage)
+    validations:
+      required: true
+  - type: dropdown
+    id: token
+    attributes:
+      label: R2 token type
+      options:
+        - Admin Read & Write
+        - Admin Read
+        - Object Read & Write (bucket-scoped)
+        - Object Read (bucket-scoped)
+        - Not sure
