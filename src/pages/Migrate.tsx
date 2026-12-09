@@ -1,13 +1,23 @@
-// Migration wizard: move a whole local folder or R2 bucket into R2, in four steps.
+// Migration wizard: copy a local folder, an R2 bucket or a bucket on another
+// S3-compatible service into R2, in four steps.
 // It plans with the same commands as Browser upload/copy and runs as one saved
 // transfer job, so it pauses, resumes after a restart and retries like any other.
 import { useEffect, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Link } from "react-router";
 import { Database, Folder, HardDrive, Server } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import DestinationPicker from "../components/DestinationPicker";
 import { AccountDot, Button, EmptyState, Field, Notice, ProgressBar, Spinner, cx, inputClass } from "../components/ui";
-import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
+import {
+  api,
+  errorMessage,
+  type Account,
+  type BucketList,
+  type PlanSummary,
+  type SourceInfo,
+  type SourceSet,
+} from "../lib/api";
 import { bucketCache, type Location } from "../lib/browseCache";
 import { count, formatBytes } from "../lib/format";
 import { isFinished, pauseJob, resumeJob, upsertJob, useJob } from "../lib/transfers";
@@ -15,9 +25,17 @@ import { useAccounts } from "../lib/useAccounts";
 
 type Source =
   | { kind: "local"; set: SourceSet; contents: boolean }
-  | { kind: "r2"; accountId: string; bucket: string };
+  | { kind: "r2"; accountId: string; bucket: string }
+  | { kind: "s3"; info: SourceInfo; prefix: string };
 
-type Kind = "local" | "r2";
+type Kind = "local" | "r2" | "s3";
+
+const SUPER_SLURPER = "https://developers.cloudflare.com/r2/data-migration/super-slurper/";
+/** From here on a migration from S3 points to Super Slurper. */
+const SLURPER_BYTES = 100e9;
+const SLURPER_FILES = 1_000_000;
+
+const sourceHost = (i: SourceInfo) => (i.endpoint ? i.endpoint.replace(/^https?:\/\//, "") : "Amazon S3");
 
 /** Survives leaving the page, so a running migration is still shown on return. */
 const saved: { kind: Kind; source: Source | null; dest: Location | null; jobId: string | null } = {
@@ -79,7 +97,20 @@ export default function Migrate() {
       const p =
         source.kind === "local"
           ? await api.planUpload(source.set.token, dest.accountId, dest.bucket, dest.prefix, source.contents)
-          : await api.planCopy({
+          : source.kind === "s3"
+            ? await api.planCopy({
+                mode: "copy",
+                srcAccountId: "",
+                srcBucket: source.info.bucket,
+                basePrefix: source.prefix,
+                selections: [source.prefix],
+                dstAccountId: dest.accountId,
+                dstBucket: dest.bucket,
+                dstPrefix: dest.prefix,
+                label: `${sourceHost(source.info)}/${source.info.bucket}/${source.prefix} to ${dest.bucket}/${dest.prefix}`,
+                srcExternal: source.info,
+              })
+            : await api.planCopy({
               mode: "copy",
               srcAccountId: source.accountId,
               srcBucket: source.bucket,
@@ -167,8 +198,12 @@ export default function Migrate() {
                 <KindOption
                   icon={<Server size={16} />}
                   title="Other S3 service"
-                  hint="Coming in a later version"
-                  disabled
+                  hint="Amazon S3, MinIO, Wasabi, B2"
+                  on={kind === "s3"}
+                  onClick={() => {
+                    setKind("s3");
+                    if (source?.kind !== "s3") changeSource(null);
+                  }}
                 />
               </div>
 
@@ -199,6 +234,11 @@ export default function Migrate() {
                     </label>
                   )}
                 </div>
+              ) : kind === "s3" ? (
+                <S3Source
+                  value={source?.kind === "s3" ? source : null}
+                  onChange={(s) => changeSource(s ? { kind: "s3", ...s } : null)}
+                />
               ) : (
                 <BucketSource
                   accounts={accounts}
@@ -220,6 +260,9 @@ export default function Migrate() {
                   Between accounts the data streams through this computer. Inside one account R2 copies on its side.
                 </p>
               )}
+              {source?.kind === "s3" && dest && (
+                <p className="mt-2 text-xs text-fg-3">The data streams through this computer</p>
+              )}
             </Step>
 
             <Step n={3} title="Check and start" disabled={!source || !dest}>
@@ -240,6 +283,7 @@ export default function Migrate() {
                 </div>
               ) : (
                 <Review
+                  slurper={source?.kind === "s3"}
                   plan={plan}
                   replace={replace}
                   onReplace={setReplace}
@@ -409,6 +453,125 @@ function BucketSource({
   );
 }
 
+function S3Source({
+  value,
+  onChange,
+}: {
+  value: { info: SourceInfo; prefix: string } | null;
+  onChange: (s: { info: SourceInfo; prefix: string } | null) => void;
+}) {
+  const [form, setForm] = useState(() => ({
+    endpoint: value?.info.endpoint ?? "",
+    region: value?.info.region ?? "us-east-1",
+    bucket: value?.info.bucket ?? "",
+    folder: value?.prefix ?? "",
+    accessKeyId: value?.info.accessKeyId ?? "",
+    secretAccessKey: "",
+    pathStyle: value?.info.pathStyle ?? true,
+  }));
+  const [checking, setChecking] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    setForm((f) => ({ ...f, [k]: v }));
+    setErr(null);
+    if (value) onChange(null);
+  };
+
+  async function check() {
+    setChecking(true);
+    setErr(null);
+    try {
+      const info = await api.checkS3Source({
+        endpoint: form.endpoint,
+        region: form.region,
+        bucket: form.bucket,
+        accessKeyId: form.accessKeyId,
+        secretAccessKey: form.secretAccessKey,
+        pathStyle: form.pathStyle,
+      });
+      const folder = form.folder.trim().replace(/^\/+/, "");
+      onChange({ info, prefix: folder && !folder.endsWith("/") ? `${folder}/` : folder });
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-4">
+      <div className="grid grid-cols-3 gap-4">
+        <div className="col-span-2">
+          <Field label="Endpoint" hint="Leave empty for Amazon S3">
+            <input
+              className={inputClass}
+              value={form.endpoint}
+              onChange={set("endpoint")}
+              placeholder="https://s3.wasabisys.com"
+              spellCheck={false}
+            />
+          </Field>
+        </div>
+        <Field label="Region">
+          <input className={inputClass} value={form.region} onChange={set("region")} spellCheck={false} />
+        </Field>
+        <Field label="Bucket">
+          <input className={inputClass} value={form.bucket} onChange={set("bucket")} spellCheck={false} />
+        </Field>
+        <div className="col-span-2">
+          <Field label="Folder" hint="Optional. Only this folder is copied, without its name">
+            <input
+              className={inputClass}
+              value={form.folder}
+              onChange={set("folder")}
+              placeholder="Whole bucket"
+              spellCheck={false}
+            />
+          </Field>
+        </div>
+        <Field label="Access Key ID">
+          <input
+            className={cx(inputClass, "font-mono")}
+            value={form.accessKeyId}
+            onChange={set("accessKeyId")}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </Field>
+        <div className="col-span-2">
+          <Field label="Secret Access Key" hint="Kept in memory, and in the keychain only while a migration needs it">
+            <input
+              type="password"
+              className={cx(inputClass, "font-mono")}
+              value={form.secretAccessKey}
+              onChange={set("secretAccessKey")}
+              placeholder={value ? "Checked" : ""}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={form.pathStyle} onChange={set("pathStyle")} />
+        Path-style requests (MinIO and most self-hosted services)
+      </label>
+      <div className="flex items-center gap-3">
+        <Button onClick={check} loading={checking} disabled={!form.bucket || !form.accessKeyId || !form.secretAccessKey}>
+          Check connection
+        </Button>
+        {value && !err && (
+          <span className="text-xs text-ok-ink">
+            Connected to {sourceHost(value.info)}/{value.info.bucket}
+          </span>
+        )}
+      </div>
+      {err && <Notice tone="error">{err}</Notice>}
+    </div>
+  );
+}
+
 function Place({ account, bucket, prefix }: { account?: Account; bucket: string; prefix: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2 text-sm">
@@ -422,12 +585,15 @@ function Place({ account, bucket, prefix }: { account?: Account; bucket: string;
 }
 
 function Review({
+  slurper,
   plan,
   replace,
   onReplace,
   onStart,
   starting,
 }: {
+  /** The source is another S3 service, so large migrations can use Super Slurper. */
+  slurper: boolean;
   plan: PlanSummary;
   replace: boolean;
   onReplace: (r: boolean) => void;
@@ -454,6 +620,18 @@ function Review({
       </dl>
 
       {plan.files === 0 && <Notice>Nothing to copy, the source is empty</Notice>}
+      {slurper && (plan.bytes >= SLURPER_BYTES || plan.files >= SLURPER_FILES) && (
+        <Notice
+          action={
+            <button className="shrink-0 underline" onClick={() => openUrl(SUPER_SLURPER)}>
+              Super Slurper
+            </button>
+          }
+        >
+          This is a large migration. Cloudflare's free Super Slurper copies from S3 into R2 on Cloudflare's side,
+          without your computer or connection in between.
+        </Notice>
+      )}
       {plan.rejectedCount > 0 && (
         <Notice tone="error">
           {count(plan.rejectedCount, "item")} can't be copied{"\n"}

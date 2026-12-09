@@ -48,6 +48,26 @@ pub enum Spec {
     },
 }
 
+impl Spec {
+    /// The other S3 service a migration reads from, if any.
+    pub fn external(&self) -> Option<&crate::s3_source::SourceInfo> {
+        match self {
+            Spec::Copy { req, .. } => req.src_external.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// The job no longer needs its spec: drop a migration source's keychain secret.
+fn forget_source(conn: &Connection, id: &str) {
+    if let Ok(Some(spec)) = load_spec(conn, id)
+        && let Some(info) = spec.external()
+        && let Err(e) = crate::secrets::delete(&info.secret_key())
+    {
+        eprintln!("transfer journal: {e}");
+    }
+}
+
 #[derive(Debug)]
 pub enum Msg {
     /// Insert or update a job snapshot.
@@ -75,6 +95,7 @@ fn apply(conn: &Connection, msg: Msg) -> AppResult<()> {
             save_job(conn, &job)?;
             // Done or canceled jobs can't be resumed; drop what only a resume needs.
             if matches!(job.status, Status::Done | Status::Canceled) {
+                forget_source(conn, &job.id);
                 conn.execute("DELETE FROM job_done WHERE job_id = ?1", [&job.id])?;
                 conn.execute("UPDATE jobs SET spec = NULL WHERE id = ?1", [&job.id])?;
             }
@@ -88,6 +109,7 @@ fn apply(conn: &Connection, msg: Msg) -> AppResult<()> {
         }
         Msg::Remove(ids) => {
             for id in ids {
+                forget_source(conn, &id);
                 conn.execute("DELETE FROM job_done WHERE job_id = ?1", [&id])?;
                 conn.execute("DELETE FROM jobs WHERE id = ?1", [&id])?;
             }
@@ -147,6 +169,7 @@ pub fn restore(conn: &Connection) -> AppResult<Vec<Job>> {
         // The app closed while it ran or waited.
         j.status = Status::Paused;
         if !j.resumable {
+            forget_source(conn, &j.id);
             j.status = Status::Canceled;
             j.error = Some("The app closed before this finished".into());
             j.finished_at = Some(super::now_ms());

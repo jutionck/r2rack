@@ -7,6 +7,7 @@ mod mcp_clients;
 mod net;
 mod objects;
 mod r2_client;
+mod s3_source;
 mod secrets;
 mod time;
 mod transfer;
@@ -28,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(transfer::Transfers::default())
+        .manage(s3_source::S3Sources::default())
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -74,6 +76,7 @@ pub fn run() {
             objects::presign_object,
             objects::preview_text,
             objects::create_share_link,
+            s3_source::check_s3_source,
             transfer::pick_destination,
             transfer::enqueue_download,
             transfer::list_transfers,

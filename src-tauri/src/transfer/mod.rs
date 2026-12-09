@@ -379,7 +379,12 @@ async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
         Spec::Upload { account_id, .. } | Spec::Delete { account_id, .. } => (account_id.clone(), None),
         Spec::Copy { req, .. } => (req.src_account_id.clone(), Some(req.dst_account_id.clone())),
     };
-    let (acc, client) = account_client(app.clone(), src).await?;
+    let (acc, client) = match spec {
+        Spec::Copy { req: CopyRequest { src_external: Some(info), .. }, .. } => {
+            (info.pseudo_account(), crate::s3_source::client(app, info)?)
+        }
+        _ => account_client(app.clone(), src).await?,
+    };
     let dst = match dst {
         Some(id) => Some(account_client(app.clone(), id).await?),
         None => None,
@@ -433,6 +438,9 @@ async fn start(
     files_total: u64,
     files_skipped: u64,
 ) -> AppResult<Job> {
+    if let Some(info) = spec.external() {
+        crate::s3_source::persist(app, info)?;
+    }
     let r = resolve(app, &spec).await?;
     let job = job_for(&spec, &r, label, files_total, files_skipped);
     let ctx = register(transfers, &job);
@@ -770,6 +778,9 @@ pub struct CopyRequest {
     pub dst_bucket: String,
     pub dst_prefix: String,
     pub label: String,
+    /// Read from another S3-compatible service instead of `src_account_id` (migration).
+    #[serde(default)]
+    pub src_external: Option<Box<crate::s3_source::SourceInfo>>,
 }
 
 /// List what a copy or move would transfer and which destination keys already exist.
@@ -783,10 +794,17 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
     }
     valid_folder(&req.base_prefix)?;
     valid_folder(&req.dst_prefix)?;
-    let same_bucket = req.src_account_id == req.dst_account_id && req.src_bucket == req.dst_bucket;
+    if req.src_external.is_some() && req.mode != Mode::Copy {
+        return Err(AppError::Invalid("Another service can only be copied from".into()));
+    }
+    let same_account = req.src_external.is_none() && req.src_account_id == req.dst_account_id;
+    let same_bucket = same_account && req.src_bucket == req.dst_bucket;
     copy::check_target(same_bucket, &req.base_prefix, &req.selections, &req.dst_prefix)?;
 
-    let (_, src) = account_client(app.clone(), req.src_account_id.clone()).await?;
+    let src = match &req.src_external {
+        Some(info) => crate::s3_source::client(&app, info)?,
+        None => account_client(app.clone(), req.src_account_id.clone()).await?.1,
+    };
     let (_, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
     let listing = copy::enumerate(&src, &req.src_bucket, &req.base_prefix, &req.selections, &req.dst_prefix).await?;
     let wanted: HashSet<&str> = listing.entries.iter().map(|e| e.dst_key.as_str()).collect();
@@ -798,7 +816,6 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
         &req.dst_prefix,
         &listing.rejected,
     );
-    let same_account = req.src_account_id == req.dst_account_id;
     estimate(&mut summary, listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)), &existing, |size| {
         copy::ops(size, same_account)
     });
@@ -981,6 +998,7 @@ pub async fn plan_rename(
         dst_bucket: bucket,
         dst_prefix: parent.to_string(),
         label: format!("{old_name} → {new_name}"),
+        src_external: None,
     };
     store_plan(
         &transfers,

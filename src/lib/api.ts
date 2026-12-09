@@ -172,6 +172,28 @@ export interface CopyRequest {
   dstBucket: string;
   dstPrefix: string;
   label: string;
+  /** Read from another S3-compatible service instead of srcAccountId (migration). */
+  srcExternal?: SourceInfo | null;
+}
+
+/** An S3-compatible migration source; checked in Rust, the secret stays there. */
+export interface SourceInfo {
+  id: string;
+  /** Empty means Amazon S3. */
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  pathStyle: boolean;
+}
+
+export interface SourceInput {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  pathStyle: boolean;
 }
 
 /** Files picked or dropped for upload; the paths stay in Rust. */
@@ -258,6 +280,8 @@ export const api = {
   presignObject: (id: string, bucket: string, key: string, contentType?: string) =>
     invoke<string>("presign_object", { id, bucket, key, contentType: contentType ?? null }),
   /** A download link for sharing, valid for `secs` seconds (60 s to 7 days). */
+  /** Lists one object to check access; the secret is kept in Rust memory only. */
+  checkS3Source: (input: SourceInput) => invoke<SourceInfo>("check_s3_source", { input }),
   createShareLink: (id: string, bucket: string, key: string, secs: number) =>
     invoke<string>("create_share_link", { id, bucket, key, secs }),
   previewText: (id: string, bucket: string, key: string) =>

@@ -13,13 +13,21 @@ pub fn endpoint(account_id: &str) -> String {
 }
 
 pub fn build(account_id: &str, access_key_id: &str, secret: &str) -> Client {
+    build_s3(Some(&endpoint(account_id)), "auto", access_key_id, secret, true)
+}
+
+/// Any S3-compatible service; `endpoint` None means Amazon S3 for `region`.
+pub fn build_s3(endpoint: Option<&str>, region: &str, access_key_id: &str, secret: &str, path_style: bool) -> Client {
     let creds = Credentials::new(access_key_id, secret, None, None, "r2rack");
-    let conf = aws_sdk_s3::Config::builder()
+    let mut conf = aws_sdk_s3::Config::builder()
         .behavior_version(BehaviorVersion::latest())
-        .region(Region::new("auto"))
-        .endpoint_url(endpoint(account_id))
+        .region(Region::new(region.to_string()));
+    if let Some(e) = endpoint {
+        conf = conf.endpoint_url(e);
+    }
+    let conf = conf
         .credentials_provider(creds)
-        .force_path_style(true)
+        .force_path_style(path_style)
         // R2 works best with checksums only where S3 requires them; uploads send
         // Content-MD5 themselves.
         .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
