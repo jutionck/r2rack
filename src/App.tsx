@@ -5,6 +5,7 @@ import UpdateBanner from "./components/UpdateBanner";
 import Dashboard from "./pages/Dashboard";
 import Browser from "./pages/Browser";
 import Transfers from "./pages/Transfers";
+import Migrate from "./pages/Migrate";
 import Accounts from "./pages/Accounts";
 import About from "./pages/About";
 
@@ -22,6 +23,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/browser" element={<Browser />} />
             <Route path="/transfers" element={<Transfers />} />
+            <Route path="/migrate" element={<Migrate />} />
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/about" element={<About />} />
             <Route path="*" element={<Navigate to="/" replace />} />

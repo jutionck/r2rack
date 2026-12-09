@@ -106,7 +106,9 @@ impl Scan {
 
 /// Expand picked or dropped paths into files and their keys under `prefix`.
 /// A dropped folder keeps its name: `photos/` dropped into `2026/` becomes `2026/photos/...`.
-pub fn scan(sources: &[PathBuf], prefix: &str) -> Scan {
+/// With `contents`, a folder's files go straight under `prefix` instead of
+/// `prefix<folder>/` (the migration wizard's "contents only").
+pub fn scan(sources: &[PathBuf], prefix: &str, contents: bool) -> Scan {
     let mut out = Scan::default();
     for src in sources {
         let Some(name) = src.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
@@ -115,7 +117,7 @@ pub fn scan(sources: &[PathBuf], prefix: &str) -> Scan {
         };
         match std::fs::metadata(src) {
             Ok(m) if m.is_dir() => {
-                let base = format!("{prefix}{name}/");
+                let base = if contents { prefix.to_string() } else { format!("{prefix}{name}/") };
                 out.folder_prefixes.push(base.clone());
                 out.walk(src, &base);
             }
@@ -254,6 +256,12 @@ async fn read_range(path: &Path, offset: u64, len: u64) -> Result<Bytes, Fail> {
     let mut buf = vec![0u8; len as usize];
     f.read_exact(&mut buf).await.map_err(read_fail)?;
     Ok(Bytes::from(buf))
+}
+
+/// Requests (Class A, Class B) one upload of `size` bytes makes: one PUT, or
+/// create + parts + complete.
+pub fn ops(size: u64) -> (u64, u64) {
+    if size <= PART_SIZE { (1, 0) } else { (size.div_ceil(part_size(size)) + 2, 0) }
 }
 
 /// Part size: `PART_SIZE`, grown in whole MiB when needed to stay under `MAX_PARTS`.
@@ -431,7 +439,7 @@ mod tests {
         let big: Vec<u8> = (0..(2 * PART_SIZE + 12_345)).map(|i| (i % 251) as u8).collect();
         std::fs::write(dir.join("big.bin"), &big).unwrap();
         std::fs::write(dir.join("small.txt"), b"hello r2").unwrap();
-        let s = scan(&[dir.join("big.bin"), dir.join("small.txt")], "in/");
+        let s = scan(&[dir.join("big.bin"), dir.join("small.txt")], "in/", false);
 
         let ctx = crate::transfer::testkit::ctx();
         run(&ctx, &client, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), "b", s.entries).await;
@@ -467,13 +475,29 @@ mod tests {
         std::fs::write(photos.join(".DS_Store"), b"x").unwrap();
         std::fs::write(dir.join("notes.txt"), b"ccc").unwrap();
 
-        let s = scan(&[photos.clone(), dir.join("notes.txt")], "2026/");
+        let s = scan(&[photos.clone(), dir.join("notes.txt")], "2026/", false);
         let mut keys: Vec<_> = s.entries.iter().map(|e| (e.key.as_str(), e.size)).collect();
         keys.sort();
         assert_eq!(keys, vec![("2026/notes.txt", 3), ("2026/photos/a.jpg", 1), ("2026/photos/raw/b.nef", 2)]);
         assert_eq!(s.folder_prefixes, vec!["2026/photos/".to_string()]);
         assert_eq!(s.file_keys, vec!["2026/notes.txt".to_string()]);
         assert!(s.rejected.is_empty());
+
+        // "Contents only" drops the folder name.
+        let c = scan(std::slice::from_ref(&photos), "", true);
+        let mut keys: Vec<_> = c.entries.iter().map(|e| e.key.as_str()).collect();
+        keys.sort();
+        assert_eq!(keys, vec!["a.jpg", "raw/b.nef"]);
+        assert_eq!(c.folder_prefixes, vec![String::new()]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn ops_count_parts() {
+        assert_eq!(ops(PART_SIZE), (1, 0));
+        assert_eq!(ops(3 * PART_SIZE), (5, 0));
+        assert_eq!(super::super::copy::ops(3 * PART_SIZE, true), (1, 0));
+        assert_eq!(super::super::copy::ops(3 * PART_SIZE, false), (5, 1));
+        assert_eq!(super::super::copy::ops(6 << 30, true), (14, 0));
     }
 }

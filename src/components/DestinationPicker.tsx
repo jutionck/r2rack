@@ -17,8 +17,14 @@ export default function DestinationPicker({
   busy,
   onPick,
   onCancel,
+  title,
+  streamNote = true,
 }: {
   mode: "copy" | "move";
+  /** Replaces "Copy 3 items to" (the migration wizard). */
+  title?: string;
+  /** Say when data streams through this computer; off when the source is local anyway. */
+  streamNote?: boolean;
   itemCount: number;
   /** Where the items are now; the picker starts there. */
   source: Location;
@@ -57,6 +63,7 @@ export default function DestinationPicker({
   // Folders of the current location; cached like the Browser (each list is a Class A operation).
   const key = listingKey(at);
   useEffect(() => {
+    if (!at.bucket) return;
     const cached = listingCache.get(key);
     if (cached) {
       setListing({ status: "ok", data: cached });
@@ -123,7 +130,7 @@ export default function DestinationPicker({
   const nameError = folderName.includes("/") ? "Use a name without /" : null;
   const finalPrefix = folderName && !nameError ? `${at.prefix}${folderName}/` : at.prefix;
   const account = accounts.find((a) => a.id === at.accountId);
-  const otherAccount = at.accountId !== source.accountId;
+  const otherAccount = streamNote && at.accountId !== source.accountId;
   const verb = mode === "copy" ? "Copy" : "Move";
 
   return (
@@ -140,7 +147,7 @@ export default function DestinationPicker({
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line pr-3 pl-6">
           <div className="min-w-0">
             <h2 id="dest-title" className="text-base font-medium">
-              {verb} {count(itemCount, "item")} to
+              {title ?? `${verb} ${count(itemCount, "item")} to`}
             </h2>
           </div>
           <IconButton label="Close" onClick={onCancel} disabled={busy}>
@@ -231,13 +238,17 @@ export default function DestinationPicker({
               )}
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2">
-              {listing.status === "loading" && (
+              {!at.bucket && (
+                <p className="flex h-full items-center justify-center text-sm text-fg-3">Choose a bucket on the left</p>
+              )}
+              {at.bucket && listing.status === "loading" && (
                 <div className="flex h-full items-center justify-center">
                   <Spinner label="Loading folder" />
                 </div>
               )}
-              {listing.status === "error" && <Notice tone="error">{listing.error}</Notice>}
-              {listing.status === "ok" &&
+              {at.bucket && listing.status === "error" && <Notice tone="error">{listing.error}</Notice>}
+              {at.bucket &&
+                listing.status === "ok" &&
                 (listing.data.folders.length === 0 ? (
                   <p className="flex h-full items-center justify-center text-sm text-fg-3">No folders here</p>
                 ) : (
@@ -299,7 +310,7 @@ export default function DestinationPicker({
           <Button
             variant="primary"
             loading={busy}
-            disabled={!!nameError}
+            disabled={!!nameError || !at.bucket}
             onClick={() => onPick({ ...at, prefix: finalPrefix })}
           >
             {verb} here

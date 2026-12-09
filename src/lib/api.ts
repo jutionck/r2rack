@@ -14,6 +14,7 @@ const REMOTE = new Set([
   "plan_delete",
   "plan_rename",
   "get_usage",
+  "create_share_link",
 ]);
 
 async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
@@ -192,6 +193,14 @@ export interface PlanSummary {
   /** Local items that can't be uploaded, with the reason (first few). */
   rejected: string[];
   rejectedCount: number;
+  /** Estimated billed requests for every file, and for only the files not there yet. */
+  opsAll: Ops;
+  opsNew: Ops;
+}
+
+export interface Ops {
+  classA: number;
+  classB: number;
 }
 
 export interface DownloadRequest {
@@ -265,8 +274,9 @@ export const api = {
   clearTransfers: () => invoke<void>("clear_transfers"),
   /** Native file or folder dialog in Rust; returns a token, not paths. */
   pickUploadSources: (folder: boolean) => invoke<SourceSet | null>("pick_upload_sources", { folder }),
-  planUpload: (token: string, accountId: string, bucket: string, prefix: string) =>
-    invoke<PlanSummary>("plan_upload", { token, accountId, bucket, prefix }),
+  /** `contents`: a single picked folder's files go straight into `prefix`, without the folder name. */
+  planUpload: (token: string, accountId: string, bucket: string, prefix: string, contents = false) =>
+    invoke<PlanSummary>("plan_upload", { token, accountId, bucket, prefix, contents }),
   planCopy: (req: CopyRequest) => invoke<PlanSummary>("plan_copy", { req }),
   /** Lists what would be deleted; nothing is deleted until startPlan. */
   planDelete: (accountId: string, bucket: string, basePrefix: string, selections: string[], label: string) =>

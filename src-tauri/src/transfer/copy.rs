@@ -476,6 +476,20 @@ impl<'a> SourceReader<'a> {
     }
 }
 
+/// Requests (Class A, Class B) copying one object of `size` bytes makes. Inside one
+/// account R2 copies on its side; otherwise it's a GET plus an upload.
+pub fn ops(size: u64, same_account: bool) -> (u64, u64) {
+    if !same_account {
+        let (a, b) = super::upload::ops(size);
+        return (a, b + 1);
+    }
+    if size <= COPY_OBJECT_LIMIT {
+        return (1, 0);
+    }
+    let part = COPY_PART_SIZE.max(size.div_ceil(MAX_PARTS).div_ceil(1 << 20) * (1 << 20));
+    (size.div_ceil(part) + 2, 0)
+}
+
 async fn stream_copy(
     ctx: &Arc<JobCtx>,
     src: &Side,

@@ -627,6 +627,35 @@ pub struct PlanSummary {
     /// Items that can't be transferred, with the reason; first few only.
     pub rejected: Vec<String>,
     pub rejected_count: usize,
+    /// Estimated billed requests for every file, and for only the files not there yet.
+    pub ops_all: Ops,
+    pub ops_new: Ops,
+}
+
+/// Estimated R2 requests by class (list calls made while planning not included).
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ops {
+    pub class_a: u64,
+    pub class_b: u64,
+}
+
+/// Fill `ops_all` / `ops_new` from (key, size) items, `per_file` giving (A, B) per size.
+fn estimate<'a>(
+    s: &mut PlanSummary,
+    items: impl Iterator<Item = (&'a str, u64)>,
+    existing: &HashSet<String>,
+    per_file: impl Fn(u64) -> (u64, u64),
+) {
+    for (key, size) in items {
+        let (a, b) = per_file(size);
+        s.ops_all.class_a += a;
+        s.ops_all.class_b += b;
+        if !existing.contains(key) {
+            s.ops_new.class_a += a;
+            s.ops_new.class_b += b;
+        }
+    }
 }
 
 fn store_plan(transfers: &Transfers, plan: Plan) {
@@ -663,6 +692,8 @@ fn summarize<'a>(
         existing_bytes: listed.iter().map(|(_, s)| s).sum(),
         rejected: rejected.iter().take(MAX_LISTED).cloned().collect(),
         rejected_count: rejected.len(),
+        ops_all: Ops::default(),
+        ops_new: Ops::default(),
     }
 }
 
@@ -683,6 +714,7 @@ pub async fn plan_upload(
     account_id: String,
     bucket: String,
     prefix: String,
+    contents: Option<bool>,
 ) -> AppResult<PlanSummary> {
     valid_folder(&prefix)?;
     let paths = {
@@ -699,11 +731,13 @@ pub async fn plan_upload(
         many => crate::error::count(many.len() as u64, "item"),
     };
     let scan_prefix = prefix.clone();
-    let scan = tauri::async_runtime::spawn_blocking(move || upload::scan(&paths, &scan_prefix))
+    let contents = contents.unwrap_or(false) && paths.len() == 1;
+    let scan = tauri::async_runtime::spawn_blocking(move || upload::scan(&paths, &scan_prefix, contents))
         .await
         .map_err(|e| AppError::Other(e.to_string()))?;
     let existing = upload::existing(&client, &bucket, &scan).await?;
-    let summary = summarize(scan.entries.iter().map(|e| (e.key.as_str(), e.size)), &existing, &prefix, &scan.rejected);
+    let mut summary = summarize(scan.entries.iter().map(|e| (e.key.as_str(), e.size)), &existing, &prefix, &scan.rejected);
+    estimate(&mut summary, scan.entries.iter().map(|e| (e.key.as_str(), e.size)), &existing, upload::ops);
     store_plan(
         &transfers,
         Plan {
@@ -758,12 +792,16 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
     let wanted: HashSet<&str> = listing.entries.iter().map(|e| e.dst_key.as_str()).collect();
     let existing =
         upload::existing_keys(&dst, &req.dst_bucket, &wanted, &listing.folder_prefixes, &listing.file_keys).await?;
-    let summary = summarize(
+    let mut summary = summarize(
         listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)),
         &existing,
         &req.dst_prefix,
         &listing.rejected,
     );
+    let same_account = req.src_account_id == req.dst_account_id;
+    estimate(&mut summary, listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)), &existing, |size| {
+        copy::ops(size, same_account)
+    });
     store_plan(
         &transfers,
         Plan {

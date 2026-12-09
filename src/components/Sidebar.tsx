@@ -1,5 +1,5 @@
 import { NavLink } from "react-router";
-import { ArrowDownUp, FolderTree, Info, KeyRound, LayoutDashboard, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
+import { ArrowDownUp, FolderTree, Info, KeyRound, LayoutDashboard, Monitor, Moon, ShieldCheck, Sun, Truck } from "lucide-react";
 import { setTheme, useTheme, type ThemePref } from "../lib/theme";
 import { isMac } from "../lib/native";
 import { useNetwork } from "../lib/network";
@@ -9,6 +9,7 @@ const items = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/browser", label: "Browser", icon: FolderTree },
   { to: "/transfers", label: "Transfers", icon: ArrowDownUp },
+  { to: "/migrate", label: "Migrate", icon: Truck },
   { to: "/accounts", label: "Accounts", icon: KeyRound },
   { to: "/about", label: "About", icon: Info },
 ];
