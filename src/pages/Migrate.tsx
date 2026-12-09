@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { Database, Folder, HardDrive, Server } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import DestinationPicker from "../components/DestinationPicker";
-import { AccountDot, Button, EmptyState, Field, Notice, ProgressBar, Spinner, cx, inputClass } from "../components/ui";
+import { AccountDot, Button, EmptyState, Field, Notice, ProgressBar, Select, Spinner, cx, inputClass } from "../components/ui";
 import {
   api,
   errorMessage,
@@ -418,37 +418,37 @@ function BucketSource({
 
   return (
     <div className="mt-4 grid grid-cols-2 gap-4">
-      <Field label="Account">
-        <select
-          className={inputClass}
+      {/* Not <Field>: a <label> around the list would re-open it on every click. */}
+      <div>
+        <span className="text-xs font-medium text-fg-2">Account</span>
+        <Select
+          className="mt-1"
+          aria-label="Account"
           value={accountId}
-          onChange={(e) => {
-            setAccountId(e.target.value);
-            onChange(e.target.value, "");
+          options={accounts.map((a) => ({ value: a.id, label: a.name, leading: <AccountDot color={a.color} /> }))}
+          onChange={(id) => {
+            setAccountId(id);
+            onChange(id, "");
           }}
-        >
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Bucket" hint={err ?? undefined}>
-        <select
-          className={inputClass}
+        />
+      </div>
+      <div>
+        <span className="text-xs font-medium text-fg-2">Bucket</span>
+        <Select
+          className="mt-1"
+          aria-label="Bucket"
           value={value?.bucket ?? ""}
           disabled={!list}
-          onChange={(e) => onChange(accountId, e.target.value)}
-        >
-          <option value="">{list ? "Choose a bucket" : err ? "Can't list buckets" : "Loading buckets"}</option>
-          {list?.buckets.map((b) => (
-            <option key={b.name} value={b.name}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+          placeholder={list ? "Choose a bucket" : err ? "Can't list buckets" : "Loading buckets"}
+          options={(list?.buckets ?? []).map((b) => ({
+            value: b.name,
+            label: b.name,
+            leading: <Database size={14} className="shrink-0 text-fg-3" />,
+          }))}
+          onChange={(name) => onChange(accountId, name)}
+        />
+        {err && <p className="mt-1 text-xs text-danger-ink">{err}</p>}
+      </div>
     </div>
   );
 }

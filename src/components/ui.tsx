@@ -1,7 +1,7 @@
 // Shared primitives. Pages compose these instead of re-typing class strings.
 // Rules live in docs/DESIGN.md.
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, Loader2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronsUpDown, CircleAlert, CircleCheck, Info, Loader2, X } from "lucide-react";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -216,6 +216,129 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
       <div className="mt-1">{children}</div>
       {hint && <p className="mt-1 text-xs text-fg-3">{hint}</p>}
     </label>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  /** Shown before the label, e.g. an account dot. */
+  leading?: ReactNode;
+}
+
+/**
+ * Dropdown styled like the app's menus (the native `<select>` popup ignores the theme).
+ * Arrow keys, Home/End, Enter and Escape work; the list scrolls past 8 options.
+ */
+export function Select({
+  value,
+  options,
+  onChange,
+  placeholder = "Choose",
+  disabled,
+  className,
+  ...aria
+}: {
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const current = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (open) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
+  function show() {
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setOpen(true);
+  }
+  function pick(i: number) {
+    const o = options[i];
+    if (o) onChange(o.value);
+    setOpen(false);
+    button.current?.focus();
+  }
+  function onKey(e: KeyboardEvent) {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        show();
+      }
+      return;
+    }
+    const last = options.length - 1;
+    const move: Record<string, () => void> = {
+      ArrowDown: () => setActive((a) => Math.min(last, a + 1)),
+      ArrowUp: () => setActive((a) => Math.max(0, a - 1)),
+      Home: () => setActive(0),
+      End: () => setActive(last),
+      Enter: () => pick(active),
+      " ": () => pick(active),
+      Escape: () => setOpen(false),
+      Tab: () => setOpen(false),
+    };
+    if (move[e.key]) {
+      if (e.key !== "Tab") e.preventDefault();
+      move[e.key]();
+    }
+  }
+
+  return (
+    <div className={cx("relative", className)}>
+      <button
+        ref={button}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        {...aria}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onKey}
+        className={cx(inputClass, "flex items-center gap-2 text-left disabled:opacity-50")}
+      >
+        {current?.leading}
+        <span className={cx("min-w-0 flex-1 truncate", !current && "text-fg-3")}>{current?.label ?? placeholder}</span>
+        <ChevronsUpDown size={14} className="shrink-0 text-fg-3" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <ul
+            ref={list}
+            role="listbox"
+            className="animate-enter absolute inset-x-0 z-50 mt-1 max-h-64 overflow-auto rounded-xl bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)] ring-1 ring-line"
+          >
+            {options.length === 0 && <li className="px-2 py-1.5 text-sm text-fg-3">Nothing to choose</li>}
+            {options.map((o, i) => (
+              <li
+                key={o.value}
+                role="option"
+                aria-selected={o.value === value}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(i)}
+                className={cx(
+                  "flex h-7 items-center gap-2 rounded-md px-2 text-sm",
+                  i === active && "bg-raised",
+                )}
+              >
+                {o.leading}
+                <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                {o.value === value && <Check size={14} className="shrink-0 text-fg-2" />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 
