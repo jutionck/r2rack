@@ -8,6 +8,8 @@ use aws_sdk_s3::presigning::PresigningConfig;
 use serde::Serialize;
 use tauri::AppHandle;
 
+use aws_sdk_s3::Client;
+
 use crate::accounts::account_client;
 use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
@@ -31,9 +33,13 @@ pub struct ObjectMeta {
 #[tauri::command]
 pub async fn head_object(app: AppHandle, id: String, bucket: String, key: String) -> AppResult<ObjectMeta> {
     let (_, client) = account_client(app, id).await?;
+    head(&client, &bucket, key).await
+}
+
+pub async fn head(client: &Client, bucket: &str, key: String) -> AppResult<ObjectMeta> {
     let out = client
         .head_object()
-        .bucket(&bucket)
+        .bucket(bucket)
         .key(&key)
         .send()
         .await
@@ -61,8 +67,6 @@ pub async fn presign_object(
     content_type: Option<String>,
 ) -> AppResult<String> {
     let (_, client) = account_client(app, id).await?;
-    let cfg = PresigningConfig::expires_in(Duration::from_secs(PRESIGN_SECS))
-        .map_err(|e| AppError::Other(e.to_string()))?;
     let req = client
         .get_object()
         .bucket(&bucket)
@@ -71,7 +75,23 @@ pub async fn presign_object(
         // The preview decides the type (e.g. a PDF shown in an iframe), so an uploader's
         // stored Content-Type can't turn it into active content.
         .set_response_content_type(content_type)
-        .presigned(cfg)
+        .presigned(presign_config(PRESIGN_SECS)?)
+        .await
+        .map_err(|e| AppError::Other(classify(&e).message))?;
+    Ok(req.uri().to_string())
+}
+
+fn presign_config(secs: u64) -> AppResult<PresigningConfig> {
+    PresigningConfig::expires_in(Duration::from_secs(secs)).map_err(|e| AppError::Other(e.to_string()))
+}
+
+/// Signed GET URL with the object's own headers, for sharing.
+pub async fn presign_get(client: &Client, bucket: &str, key: &str, secs: u64) -> AppResult<String> {
+    let req = client
+        .get_object()
+        .bucket(bucket)
+        .key(key)
+        .presigned(presign_config(secs)?)
         .await
         .map_err(|e| AppError::Other(classify(&e).message))?;
     Ok(req.uri().to_string())
@@ -87,10 +107,15 @@ pub struct TextPreview {
 #[tauri::command]
 pub async fn preview_text(app: AppHandle, id: String, bucket: String, key: String) -> AppResult<TextPreview> {
     let (_, client) = account_client(app, id).await?;
+    text(&client, &bucket, &key).await
+}
+
+/// First 256 KB of an object as text; refuses binary content.
+pub async fn text(client: &Client, bucket: &str, key: &str) -> AppResult<TextPreview> {
     let out = client
         .get_object()
-        .bucket(&bucket)
-        .key(&key)
+        .bucket(bucket)
+        .key(key)
         .range(format!("bytes=0-{}", TEXT_PREVIEW_BYTES - 1))
         .send()
         .await

@@ -5,7 +5,9 @@ use aws_sdk_s3::primitives::DateTime;
 use serde::Serialize;
 use tauri::AppHandle;
 
-use crate::accounts::account_client;
+use aws_sdk_s3::Client;
+
+use crate::accounts::{Account, account_client};
 use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
@@ -94,6 +96,11 @@ fn shape(parent: &str, prefixes: Vec<String>, objects: Vec<RawObject>) -> (Vec<F
 #[tauri::command]
 pub async fn list_buckets(app: AppHandle, id: String) -> AppResult<BucketList> {
     let (acc, client) = account_client(app, id).await?;
+    buckets(&acc, &client).await
+}
+
+/// ListBuckets, falling back to the manually entered names for bucket-scoped tokens.
+pub async fn buckets(acc: &Account, client: &Client) -> AppResult<BucketList> {
     match client.list_buckets().send().await {
         Ok(out) => {
             let mut buckets: Vec<BucketInfo> = out
@@ -145,12 +152,23 @@ pub async fn list_objects(
     continuation_token: Option<String>,
 ) -> AppResult<ObjectPage> {
     let (_, client) = account_client(app, id).await?;
+    objects(&client, &bucket, &prefix, continuation_token, PAGE_SIZE).await
+}
+
+/// One ListObjectsV2 page with delimiter "/" (one Class A operation).
+pub async fn objects(
+    client: &Client,
+    bucket: &str,
+    prefix: &str,
+    continuation_token: Option<String>,
+    max_keys: i32,
+) -> AppResult<ObjectPage> {
     let out = client
         .list_objects_v2()
-        .bucket(&bucket)
-        .prefix(&prefix)
+        .bucket(bucket)
+        .prefix(prefix)
         .delimiter("/")
-        .max_keys(PAGE_SIZE)
+        .max_keys(max_keys)
         .set_continuation_token(continuation_token)
         .send()
         .await
@@ -173,7 +191,7 @@ pub async fn list_objects(
             ))
         })
         .collect();
-    let (folders, objects) = shape(&prefix, prefixes, objects);
+    let (folders, objects) = shape(prefix, prefixes, objects);
 
     Ok(ObjectPage {
         folders,

@@ -401,20 +401,22 @@ pub async fn test_connection(
 
 /// Load a saved account together with its (cached) S3 client.
 pub(crate) async fn account_client(app: AppHandle, id: String) -> AppResult<(Account, Client)> {
-    blocking(move || {
-        let state = app.state::<AppState>();
-        let acc = db_get(&state.db.lock().unwrap(), &id)?;
-        // The keychain is slow and may prompt; only read it when no client is cached.
-        if let Some(client) = state.clients.get(&acc.id) {
-            return Ok((acc, client));
-        }
-        let secret = secrets::get(&acc.id)?;
-        let client = state.clients.get_or_insert(&acc.id, || {
-            r2_client::build(&acc.account_id, &acc.access_key_id, &secret)
-        });
-        Ok((acc, client))
-    })
-    .await
+    blocking(move || load_client(&app.state::<AppState>(), &id)).await
+}
+
+/// Blocking: reads SQLite and, on a client-cache miss, the keychain. Shared by the
+/// Tauri commands and the MCP server.
+pub(crate) fn load_client(state: &AppState, id: &str) -> AppResult<(Account, Client)> {
+    let acc = db_get(&state.db.lock().unwrap(), id)?;
+    // The keychain is slow and may prompt; only read it when no client is cached.
+    if let Some(client) = state.clients.get(&acc.id) {
+        return Ok((acc, client));
+    }
+    let secret = secrets::get(&acc.id)?;
+    let client = state
+        .clients
+        .get_or_insert(&acc.id, || r2_client::build(&acc.account_id, &acc.access_key_id, &secret));
+    Ok((acc, client))
 }
 
 /// Test a saved account (uses the cached client).

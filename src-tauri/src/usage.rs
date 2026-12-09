@@ -306,7 +306,11 @@ pub fn clean_token(token: &str) -> AppResult<String> {
 /// Usage for a saved account. Cached for 10 minutes unless `refresh` is set.
 #[tauri::command]
 pub async fn get_usage(app: AppHandle, id: String, refresh: bool) -> AppResult<Usage> {
-    let state = app.state::<AppState>();
+    usage_for(&app.state::<AppState>(), id, refresh).await
+}
+
+/// Shared by the command and the MCP server.
+pub async fn usage_for(state: &AppState, id: String, refresh: bool) -> AppResult<Usage> {
     if !refresh
         && let Some((at, usage)) = state.usage.results.lock().unwrap().get(&id)
         && at.elapsed() < CACHE_FOR
@@ -323,7 +327,7 @@ pub async fn get_usage(app: AppHandle, id: String, refresh: bool) -> AppResult<U
         Some(t) => t,
         None => {
             let key = secrets::analytics_key(&id);
-            let t = tauri::async_runtime::spawn_blocking(move || secrets::get(&key))
+            let t = tokio::task::spawn_blocking(move || secrets::get(&key))
                 .await
                 .map_err(|e| AppError::Other(e.to_string()))?
                 .map_err(|e| match e {
