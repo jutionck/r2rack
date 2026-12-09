@@ -1,0 +1,90 @@
+// Renders docs/MCP.md into site/mcp.html, so the guide lives in one place.
+// Run after editing the guide: `pnpm site:mcp`.
+import { readFileSync, writeFileSync } from "node:fs";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const root = new URL("../", import.meta.url);
+let md = readFileSync(new URL("docs/MCP.md", root), "utf8");
+
+// The page has its own title block, and doesn't need to link to itself.
+const title = md.match(/^# (.+)$/m)[1];
+md = md.replace(/^# .+\n+/m, "").replace(/^Also on the website:.*\n+/m, "");
+const [intro, ...rest] = md.split(/\n(?=## )/);
+const body = rest.join("\n");
+
+const slug = (t) =>
+  t
+    .toLowerCase()
+    .replace(/^\d+\.\s*/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+const text = (children) => [children].flat().map((c) => (typeof c === "string" ? c : text(c?.props?.children ?? ""))).join("");
+const toc = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+
+// Relative links to repo files point at GitHub.
+const repo = "https://github.com/jutionck/r2rack/blob/main/";
+const components = {
+  h2: ({ children }) => h("h2", { id: slug(text(children)) }, children),
+  a: ({ href, children }) => h("a", { href: /^[a-z]+:/.test(href) || href.startsWith("#") ? href : repo + href }, children),
+};
+const render = (src) => renderToStaticMarkup(h(Markdown, { remarkPlugins: [remarkGfm], components }, src));
+
+const page = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>r2rack · MCP guide for AI assistants</title>
+  <meta name="description" content="Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.">
+  <meta property="og:title" content="r2rack for AI assistants (MCP)">
+  <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
+  <meta property="og:url" content="https://r2rack.jutionck.com/mcp.html">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://r2rack.jutionck.com/mcp.html">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
+  <nav>
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="r2rack home">
+        <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>
+        r2rack
+      </a>
+      <div class="links">
+        <a href="./#features">Features</a>
+        <a href="mcp.html">AI assistants</a>
+        <a href="./#private">Privacy</a>
+        <a href="https://github.com/jutionck/r2rack">GitHub</a>
+      </div>
+      <a class="btn sm" href="./#download">Download</a>
+    </div>
+  </nav>
+
+  <main class="wrap doc">
+    <aside class="toc">
+      <p>On this page</p>
+${toc.map((t) => `      <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}</a>`).join("\n")}
+    </aside>
+    <article class="prose">
+      <p class="eyebrow">Guide · MCP</p>
+      <h1>${title}</h1>
+      ${render(intro).replace("<p>", '<p class="lead">')}
+      ${render(body)}
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/MCP.md">Edit this page on GitHub</a></span>
+    </div>
+  </footer>
+</body>
+</html>
+`;
+writeFileSync(new URL("site/mcp.html", root), page);
+console.log("wrote site/mcp.html");

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>r2rack · MCP guide for AI assistants</title>
+  <meta name="description" content="Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.">
+  <meta property="og:title" content="r2rack for AI assistants (MCP)">
+  <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
+  <meta property="og:url" content="https://r2rack.jutionck.com/mcp.html">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://r2rack.jutionck.com/mcp.html">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
+  <nav>
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="r2rack home">
+        <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>
+        r2rack
+      </a>
+      <div class="links">
+        <a href="./#features">Features</a>
+        <a href="mcp.html">AI assistants</a>
+        <a href="./#private">Privacy</a>
+        <a href="https://github.com/jutionck/r2rack">GitHub</a>
+      </div>
+      <a class="btn sm" href="./#download">Download</a>
+    </div>
+  </nav>
+
+  <main class="wrap doc">
+    <aside class="toc">
+      <p>On this page</p>
+      <a href="#what-an-assistant-can-and-can-t-do">What an assistant can and can't do</a>
+      <a href="#turn-it-on">Turn it on</a>
+      <a href="#connect-your-client">Connect your client</a>
+      <a href="#set-it-up-by-hand">Set it up by hand</a>
+      <a href="#ask">Ask</a>
+      <a href="#tools">Tools</a>
+      <a href="#costs-and-limits">Costs and limits</a>
+      <a href="#privacy-and-safety">Privacy and safety</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+      <a href="#turn-it-off-or-remove-it">Turn it off or remove it</a>
+      <a href="#for-contributors">For contributors</a>
+    </aside>
+    <article class="prose">
+      <p class="eyebrow">Guide · MCP</p>
+      <h1>r2rack for AI assistants (MCP)</h1>
+      <p class="lead">r2rack can act as a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. Claude Code, Claude Desktop, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, VS Code and other MCP clients can then read the R2 accounts you saved in r2rack and answer questions such as:</p>
+<ul>
+<li>&quot;Which bucket holds last month&#x27;s invoices?&quot;</li>
+<li>&quot;Read <code>config/app.json</code> in the assets bucket and tell me what changed.&quot;</li>
+<li>&quot;Give me a download link for <code>exports/report.csv</code> that works for an hour.&quot;</li>
+<li>&quot;How close is each of my accounts to the free tier?&quot;</li>
+</ul>
+      <h2 id="what-an-assistant-can-and-can-t-do">What an assistant can and can&#x27;t do</h2>
+<table><thead><tr><th>Can</th><th>Can&#x27;t</th></tr></thead><tbody><tr><td>List your accounts, buckets and one folder at a time</td><td>Upload, rename, move, copy or delete anything</td></tr><tr><td>Show a file&#x27;s size, type, date, ETag and metadata</td><td>See your Secret Access Keys or analytics tokens</td></tr><tr><td>Read the first 256 KB of a text file</td><td>Read binary files (images, ZIPs, video)</td></tr><tr><td>Create a download link that expires (1 minute to 24 hours)</td><td>Change account settings</td></tr><tr><td>Read storage and operations for an account with an analytics token</td><td>Add usage across accounts (each account is compared with its own free tier)</td></tr></tbody></table>
+<p>There is no server in between. The client starts r2rack on your computer (<code>r2rack mcp</code>), r2rack reads its own database and your OS keychain, and talks to R2 directly, the same way the app does.</p>
+<h2 id="turn-it-on">1. Turn it on</h2>
+<p>Open r2rack, go to <strong>About → AI assistants (MCP)</strong> and click <strong>Turn on</strong>. It is off by default. While it&#x27;s off, every request from an assistant is refused with a message that says how to turn it on.</p>
+<p>The r2rack window doesn&#x27;t need to stay open: the client starts its own r2rack process when it needs one.</p>
+<h2 id="connect-your-client">2. Connect your client</h2>
+<p>Under <strong>Turn off</strong>, r2rack lists the MCP clients it finds on your computer. Click <strong>Connect</strong> next to one:</p>
+<table><thead><tr><th>Client</th><th>What Connect changes</th></tr></thead><tbody><tr><td>Claude Code</td><td>Runs <code>claude mcp add --scope user r2rack -- &lt;r2rack&gt; mcp</code></td></tr><tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code> in Claude&#x27;s settings folder</td></tr><tr><td>Codex</td><td><code>~/.codex/config.toml</code>, table <code>[mcp_servers.r2rack]</code></td></tr><tr><td>OpenCode</td><td><code>~/.config/opencode/opencode.json</code>, key <code>mcp</code></td></tr><tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code></td></tr><tr><td>Gemini CLI</td><td><code>~/.gemini/settings.json</code></td></tr><tr><td>Windsurf</td><td><code>~/.codeium/windsurf/mcp_config.json</code></td></tr><tr><td>VS Code</td><td><code>mcp.json</code> in VS Code&#x27;s user settings folder, key <code>servers</code></td></tr></tbody></table>
+<p>Connect only adds or replaces the <code>r2rack</code> entry. Your other servers and settings stay as they were, and the original file is kept once as <code>&lt;file&gt;.r2rack-backup</code>. If a config file contains comments, r2rack doesn&#x27;t touch it and asks you to add the entry by hand.</p>
+<p>Then start a new session in the client (or restart it). The row says what to restart.</p>
+<p><strong>Update</strong> appears when a client points at another copy of r2rack, for example after you moved the app. Release builds also fix this on their own the next time r2rack starts, for every client except Claude Code. <strong>Remove</strong> takes the entry out again.</p>
+<h2 id="set-it-up-by-hand">Set it up by hand</h2>
+<p>Every client needs the same two things: the path to the r2rack executable, and the argument <code>mcp</code>. The About page shows the exact path for your computer under <strong>Set up another client by hand</strong>. Usual locations:</p>
+<table><thead><tr><th>System</th><th>Path</th></tr></thead><tbody><tr><td>macOS</td><td><code>/Applications/r2rack.app/Contents/MacOS/r2rack</code></td></tr><tr><td>Windows</td><td>the <code>r2rack.exe</code> in r2rack&#x27;s install folder</td></tr><tr><td>Linux (<code>.deb</code>, <code>.rpm</code>)</td><td><code>/usr/bin/r2rack</code></td></tr><tr><td>Linux (AppImage)</td><td>the <code>.AppImage</code> file itself</td></tr></tbody></table>
+<p>In the examples, replace <code>R2RACK</code> with that path.</p>
+<p><strong>Claude Code</strong></p>
+<pre><code class="language-sh">claude mcp add --scope user r2rack -- R2RACK mcp
+</code></pre>
+<p><strong>Claude Desktop, Cursor, Gemini CLI, Windsurf</strong> and most other clients:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;r2rack&quot;: { &quot;command&quot;: &quot;R2RACK&quot;, &quot;args&quot;: [&quot;mcp&quot;] }
+  }
+}
+</code></pre>
+<p><strong>Codex</strong> (<code>~/.codex/config.toml</code>), or <code>codex mcp add r2rack -- R2RACK mcp</code>:</p>
+<pre><code class="language-toml">[mcp_servers.r2rack]
+command = &quot;R2RACK&quot;
+args = [&quot;mcp&quot;]
+</code></pre>
+<p><strong>OpenCode</strong> (<code>opencode.json</code>):</p>
+<pre><code class="language-json">{
+  &quot;mcp&quot;: {
+    &quot;r2rack&quot;: { &quot;type&quot;: &quot;local&quot;, &quot;command&quot;: [&quot;R2RACK&quot;, &quot;mcp&quot;], &quot;enabled&quot;: true }
+  }
+}
+</code></pre>
+<p><strong>VS Code</strong> (<code>mcp.json</code>):</p>
+<pre><code class="language-json">{
+  &quot;servers&quot;: {
+    &quot;r2rack&quot;: { &quot;type&quot;: &quot;stdio&quot;, &quot;command&quot;: &quot;R2RACK&quot;, &quot;args&quot;: [&quot;mcp&quot;] }
+  }
+}
+</code></pre>
+<h2 id="ask">3. Ask</h2>
+<p>Ask in plain words. Mentioning r2rack, an account name or a bucket name helps the assistant pick the right tools: &quot;In my r2rack account Studio, what&#x27;s in the <code>backups/</code> folder of the media bucket?&quot;</p>
+<h3>Shortcuts (prompts)</h3>
+<p>r2rack also offers ready-made prompts. In Claude Code they appear as slash commands when you type <code>/r2rack</code> (the exact name depends on the Claude Code version, for example <code>/mcp__r2rack__usage</code>). Other clients show them in their prompt or command menu.</p>
+<table><thead><tr><th>Prompt</th><th>Arguments</th><th>What it does</th></tr></thead><tbody><tr><td><code>usage</code></td><td>account (optional)</td><td>Storage and operations this month for one or every account, each against its own free tier</td></tr><tr><td><code>browse</code></td><td>account, bucket (optional), folder (optional)</td><td>The buckets of an account, or one folder of a bucket</td></tr><tr><td><code>find</code></td><td>account, bucket, name, folder (optional)</td><td>Files and folders whose name contains the text, any file type, with at most 10 listings</td></tr><tr><td><code>read</code></td><td>account, bucket, key</td><td>Reads a text file and summarizes it</td></tr><tr><td><code>link</code></td><td>account, bucket, key</td><td>A download link that works for 1 hour</td></tr></tbody></table>
+<p>Accounts can be given by name (not case-sensitive) or by id.</p>
+<h2 id="tools">Tools</h2>
+<p>These are the tools the assistant calls. All of them are marked read-only.</p>
+<table><thead><tr><th>Tool</th><th>R2 cost</th><th>Notes</th></tr></thead><tbody><tr><td><code>list_accounts</code></td><td>none</td><td>Names, ids, hand-entered bucket names, whether usage is available. Never keys</td></tr><tr><td><code>list_buckets</code></td><td>1 Class A</td><td>Falls back to the hand-entered names for bucket-scoped tokens</td></tr><tr><td><code>list_objects</code></td><td>1 Class A per page</td><td>One folder, up to 1,000 entries per page (200 by default), <code>nextCursor</code> for the next page</td></tr><tr><td><code>get_object_info</code></td><td>1 Class B</td><td>Size, content type, last modified, ETag, custom metadata</td></tr><tr><td><code>read_text_file</code></td><td>1 Class B</td><td>First 256 KB, refuses binary files</td></tr><tr><td><code>create_download_link</code></td><td>none</td><td>Presigned GET URL, 1 to 1,440 minutes (60 by default). Anyone with the link can download the file until it expires</td></tr><tr><td><code>get_usage</code></td><td>none</td><td>Cloudflare GraphQL Analytics, cached for 10 minutes. Needs the account&#x27;s analytics token</td></tr></tbody></table>
+<h2 id="costs-and-limits">Costs and limits</h2>
+<ul>
+<li>Listing is a billed R2 Class A operation. Each assistant session (one r2rack process) stops after <strong>50 listings</strong> and tells the assistant to ask you before going on. Starting a new session resets the count.</li>
+<li><code>find</code> and the server instructions ask the assistant to list one folder at a time and never crawl a whole bucket. R2 has no search by name, so a file deep in a large bucket can be missed; the assistant says which folders it didn&#x27;t check.</li>
+<li>Reading files and file details are Class B operations, which are much cheaper. Usage queries and download links don&#x27;t touch R2 billing.</li>
+</ul>
+<h2 id="privacy-and-safety">Privacy and safety</h2>
+<ul>
+<li>Keys stay in the OS keychain. No tool returns a key or token, and error messages never contain one.</li>
+<li>r2rack opens its database read-only in MCP mode and never changes it from there.</li>
+<li>What the assistant reads (file names, text file contents, usage) is sent to the assistant&#x27;s model provider like anything else in that chat. Only turn MCP on for accounts you&#x27;re comfortable sharing that way.</li>
+<li>Download links work for anyone who has them until they expire. Share them only where you meant to.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table><thead><tr><th>Problem</th><th>Fix</th></tr></thead><tbody><tr><td>&quot;AI assistant access is off&quot;</td><td>Turn it on under About → AI assistants (MCP). No restart needed</td></tr><tr><td>&quot;No r2rack data found&quot;</td><td>Open r2rack once and add an account</td></tr><tr><td>macOS asks whether r2rack may use your keychain</td><td>Click <strong>Always Allow</strong>. It may ask again after r2rack is updated or rebuilt</td></tr><tr><td>The client doesn&#x27;t list r2rack</td><td>Start a new session or restart the client after connecting. In Claude Code, <code>claude mcp list</code> shows whether it&#x27;s connected</td></tr><tr><td>&quot;Set up with another copy of r2rack&quot;</td><td>Click <strong>Update</strong>, or start the installed r2rack once</td></tr><tr><td>&quot;The file has comments or isn&#x27;t plain JSON&quot;</td><td>Add the entry by hand (see above)</td></tr><tr><td>&quot;Stopped after 50 listings&quot;</td><td>Start a new session in the client, or ask more specific questions</td></tr></tbody></table>
+<h2 id="turn-it-off-or-remove-it">Turn it off or remove it</h2>
+<ul>
+<li><strong>Turn off</strong> on the About page blocks every assistant at once; the entries in the clients stay, so turning it on again needs no setup.</li>
+<li><strong>Remove</strong> next to a client takes r2rack out of that client&#x27;s settings.</li>
+</ul>
+<h2 id="for-contributors">For contributors</h2>
+<p>The server lives in <code>src-tauri/src/mcp.rs</code> (tools, prompts, <code>r2rack mcp</code> entry point) and <code>src-tauri/src/mcp_clients.rs</code> (detecting and configuring clients). It uses the official Rust SDK <a href="https://github.com/modelcontextprotocol/rust-sdk"><code>rmcp</code></a> over stdio. A quick check without a client:</p>
+<pre><code class="language-sh">cd src-tauri &amp;&amp; cargo build
+printf &#x27;%s\n&#x27; \
+  &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;initialize&quot;,&quot;params&quot;:{&quot;protocolVersion&quot;:&quot;2025-06-18&quot;,&quot;capabilities&quot;:{},&quot;clientInfo&quot;:{&quot;name&quot;:&quot;test&quot;,&quot;version&quot;:&quot;0&quot;}}}&#x27; \
+  &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;method&quot;:&quot;notifications/initialized&quot;}&#x27; \
+  &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:2,&quot;method&quot;:&quot;tools/list&quot;}&#x27; \
+  | ./target/debug/r2rack mcp
+</code></pre>
+<p>Or use the <a href="https://github.com/modelcontextprotocol/inspector">MCP Inspector</a>: <code>npx @modelcontextprotocol/inspector ./target/debug/r2rack mcp</code>.</p>
+<p>Tools must stay read-only, never return secrets, and write diagnostics to stderr only (stdout carries the protocol).</p>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/MCP.md">Edit this page on GitHub</a></span>
+    </div>
+  </footer>
+</body>
+</html>
