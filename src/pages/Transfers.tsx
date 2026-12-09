@@ -28,6 +28,7 @@ const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
   paused: { label: "Paused", dot: "bg-fg-3/50" },
   listing: { label: "Listing files", dot: "bg-brand" },
   running: { label: "Downloading", dot: "bg-brand" },
+  verifying: { label: "Checking the destination", dot: "bg-brand" },
   done: { label: "Done", dot: "bg-ok" },
   error: { label: "Failed", dot: "bg-danger" },
   canceled: { label: "Canceled", dot: "bg-fg-3/50" },
@@ -148,7 +149,12 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
 
           {job.status !== "queued" && (
             <>
-              <ProgressBar className="mt-3" value={ratio} tone={tone} indeterminate={job.status === "listing"} />
+              <ProgressBar
+                className="mt-3"
+                value={ratio}
+                tone={tone}
+                indeterminate={job.status === "listing" || job.status === "verifying"}
+              />
               <p className="mt-2 text-xs text-fg-2 tabular-nums">
                 {[
                   `${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`,
@@ -156,6 +162,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                     (job.status === "listing"
                       ? `${count(job.filesTotal, "file")} found`
                       : `${n(processed)} / ${count(job.filesTotal, "file")}`),
+                  job.verified !== null && job.filesFailed === 0 && `${n(job.verified)} checked at the destination`,
                   job.filesSkipped > 0 &&
                     `${n(job.filesSkipped)} skipped, ${job.target ? "already at the destination" : "already up to date"}`,
                   job.mode !== "delete" && job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,

@@ -137,7 +137,7 @@ export default function Migrate() {
     setBusy("start");
     setNote(null);
     try {
-      const job = await api.startPlan(plan.id, replace);
+      const job = await api.startPlan(plan.id, replace, true);
       upsertJob(job);
       setPlan(null);
       setJobId(job.id);
@@ -698,6 +698,7 @@ function RunStep({ jobId, onDone }: { jobId: string; onDone: () => void }) {
     queued: "Waiting to start",
     listing: "Listing files",
     running: "Copying",
+    verifying: "Checking the destination",
     paused: "Paused",
     done: job.filesFailed ? "Finished with errors" : "Finished",
     error: "Stopped with errors",
@@ -733,6 +734,7 @@ function RunStep({ jobId, onDone }: { jobId: string; onDone: () => void }) {
       <ProgressBar
         value={finished ? 1 : progress}
         tone={job.status === "paused" ? "idle" : finished ? (job.filesFailed ? "danger" : "ok") : "brand"}
+        indeterminate={job.status === "listing" || job.status === "verifying"}
       />
 
       <dl className="grid grid-cols-4 gap-4">
@@ -746,6 +748,11 @@ function RunStep({ jobId, onDone }: { jobId: string; onDone: () => void }) {
         />
       </dl>
 
+      {job.status === "done" && job.verified !== null && (
+        <Notice tone="ok">
+          Checked at the destination: {count(job.verified, "file")} there with the same size
+        </Notice>
+      )}
       {job.error && <Notice tone="error">{job.error}</Notice>}
       {job.failures.length > 0 && (
         <div>

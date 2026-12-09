@@ -9,6 +9,7 @@ pub mod paths;
 #[cfg(test)]
 mod testkit;
 pub mod upload;
+mod verify;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -62,6 +63,8 @@ pub enum Status {
     Paused,
     Listing,
     Running,
+    /// A migration checks the destination after copying.
+    Verifying,
     Done,
     Error,
     Canceled,
@@ -101,6 +104,12 @@ pub struct Job {
     /// Its work is saved, so it can be resumed after a pause, a failure or a restart.
     #[serde(default)]
     pub resumable: bool,
+    /// Check the destination after copying (migrations).
+    #[serde(default)]
+    pub verify: bool,
+    /// Files the last check confirmed at the destination.
+    #[serde(default)]
+    pub verified: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +166,13 @@ impl JobCtx {
 
     pub fn add_bytes(&self, delta: i64) {
         self.update(|j| j.bytes_done = j.bytes_done.saturating_add_signed(delta));
+    }
+
+    /// Items to do again on the next resume (they failed the check after copying).
+    fn undo(&self, keys: Vec<String>) {
+        if let Some(tx) = &self.journal {
+            let _ = tx.send(Msg::Undone(self.id.clone(), keys));
+        }
     }
 
     pub fn fail(&self, what: String) {
@@ -363,7 +379,7 @@ pub async fn enqueue_download(
         return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
     }
     let label = req.label.clone();
-    start(&app, &transfers, Spec::Download { req }, label, 0, 0).await
+    start(&app, &transfers, Spec::Download { req }, label, 0, 0, false).await
 }
 
 /// Accounts and clients a spec needs: the source, and for a copy the destination.
@@ -437,12 +453,14 @@ async fn start(
     label: String,
     files_total: u64,
     files_skipped: u64,
+    verify: bool,
 ) -> AppResult<Job> {
     if let Some(info) = spec.external() {
         crate::s3_source::persist(app, info)?;
     }
     let r = resolve(app, &spec).await?;
-    let job = job_for(&spec, &r, label, files_total, files_skipped);
+    let mut job = job_for(&spec, &r, label, files_total, files_skipped);
+    job.verify = verify;
     let ctx = register(transfers, &job);
     let json = serde_json::to_string(&spec).map_err(|e| AppError::Other(e.to_string()))?;
     let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
@@ -465,13 +483,27 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                 let result = download::run(&ctx, &r.client, file_slots, &req).await;
                 finish(&ctx, result, "download");
             }
-            Spec::Upload { bucket, entries, .. } => {
+            Spec::Upload { bucket, prefix, entries, .. } => {
+                let expects: Vec<_> = entries
+                    .iter()
+                    .map(|e| verify::Expect { key: e.key.clone(), size: e.size, etag: None, done_key: e.key.clone() })
+                    .collect();
                 let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
                 ctx.update(|j| j.status = Status::Running);
                 upload::run(&ctx, &r.client, file_slots, part_slots, &bucket, entries).await;
-                finish(&ctx, Ok(()), "upload");
+                let result = check_after(&ctx, &r.client, &bucket, &prefix, expects).await;
+                finish(&ctx, result, "upload");
             }
             Spec::Copy { req, entries, markers } => {
+                let expects: Vec<_> = entries
+                    .iter()
+                    .map(|e| verify::Expect {
+                        key: e.dst_key.clone(),
+                        size: e.size,
+                        etag: e.etag.clone(),
+                        done_key: e.src_key.clone(),
+                    })
+                    .collect();
                 let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.src_key)).collect();
                 let (dst_acc, dst_client) = r.dst.unwrap_or((r.acc.clone(), r.client.clone()));
                 let same_account = r.acc.id == dst_acc.id;
@@ -488,7 +520,8 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                 if !ctx.canceled() && ctx.snapshot().files_failed == 0 && !markers.is_empty() {
                     copy::apply_markers(&ctx, &src, &dst, markers).await;
                 }
-                finish(&ctx, Ok(()), verb);
+                let result = check_after(&ctx, &dst.client, &dst.bucket, &req.dst_prefix, expects).await;
+                finish(&ctx, result, verb);
             }
             Spec::Delete { bucket, entries, .. } => {
                 let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
@@ -523,6 +556,8 @@ fn new_job(mode: Mode, label: String, acc: &crate::accounts::Account, bucket: St
         finished_at: None,
         target: None,
         resumable: false,
+        verify: false,
+        verified: None,
     }
 }
 
@@ -538,6 +573,45 @@ fn register(transfers: &Transfers, job: &Job) -> Arc<JobCtx> {
     });
     transfers.jobs.lock().unwrap().push(ctx.clone());
     ctx
+}
+
+/// For a migration that copied everything: confirm the destination. Files that are
+/// missing or differ count as failed and are done again by Retry.
+async fn check_after(
+    ctx: &JobCtx,
+    client: &aws_sdk_s3::Client,
+    bucket: &str,
+    prefix: &str,
+    expects: Vec<verify::Expect>,
+) -> AppResult<()> {
+    let job = ctx.snapshot();
+    if !job.verify || ctx.canceled() || job.files_failed > 0 {
+        return Ok(());
+    }
+    ctx.update(|j| j.status = Status::Verifying);
+    let total = expects.len() as u64;
+    match verify::run(ctx, client, bucket, prefix, expects).await {
+        Ok(bad) => {
+            if !bad.is_empty() {
+                ctx.undo(bad.iter().map(|m| m.expect.done_key.clone()).collect());
+            }
+            ctx.update(|j| {
+                for m in &bad {
+                    j.files_done = j.files_done.saturating_sub(1);
+                    j.bytes_done = j.bytes_done.saturating_sub(m.expect.size);
+                }
+                j.verified = Some(total - bad.len() as u64);
+            });
+            for m in bad {
+                ctx.fail(format!("{}: {}", m.expect.key, m.reason));
+            }
+            Ok(())
+        }
+        Err(download::Fail::Canceled) => Ok(()),
+        Err(download::Fail::Retryable(e) | download::Fail::Fatal(e)) => {
+            Err(AppError::Other(format!("Everything was copied, but checking the destination failed: {e}")))
+        }
+    }
 }
 
 /// Final status of a job; `verb` completes "N files failed to …".
@@ -846,6 +920,7 @@ pub async fn start_plan(
     transfers: State<'_, Transfers>,
     plan_id: String,
     replace: bool,
+    verify: Option<bool>,
 ) -> AppResult<Job> {
     let plan = {
         let mut plans = transfers.plans.lock().unwrap();
@@ -882,7 +957,14 @@ pub async fn start_plan(
         }
         Spec::Download { .. } => return Err(AppError::Invalid("Not a plan".into())),
     };
-    start(&app, &transfers, spec, plan.label, total, total - kept).await
+    // Only uploads and plain copies are checked; a move or rename already removed sources.
+    let verify = verify.unwrap_or(false)
+        && match &spec {
+            Spec::Upload { .. } => true,
+            Spec::Copy { req, .. } => req.mode == Mode::Copy,
+            _ => false,
+        };
+    start(&app, &transfers, spec, plan.label, total, total - kept, verify).await
 }
 
 /// List what a delete would remove. Folders are listed (Class A); the deletes themselves are free.
@@ -1106,6 +1188,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         j.failures.clear();
         j.files_failed = 0;
         j.finished_at = None;
+        j.verified = None;
         j.files_done = files;
         j.bytes_done = bytes;
         if download {

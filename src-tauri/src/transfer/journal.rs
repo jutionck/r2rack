@@ -77,6 +77,8 @@ pub enum Msg {
     /// One item of a job finished (upload/delete key, copy source key).
     Done(String, String),
     Remove(Vec<String>),
+    /// Items of a job to do again (they failed the check after copying).
+    Undone(String, Vec<String>),
 }
 
 pub fn save_job(conn: &Connection, job: &Job) -> AppResult<()> {
@@ -106,6 +108,11 @@ fn apply(conn: &Connection, msg: Msg) -> AppResult<()> {
         }
         Msg::Done(id, key) => {
             conn.execute("INSERT OR IGNORE INTO job_done (job_id, key) VALUES (?1, ?2)", params![id, key])?;
+        }
+        Msg::Undone(id, keys) => {
+            for key in keys {
+                conn.execute("DELETE FROM job_done WHERE job_id = ?1 AND key = ?2", params![id, key])?;
+            }
         }
         Msg::Remove(ids) => {
             for id in ids {

@@ -144,6 +144,8 @@ export default function Dashboard() {
                                 ? "Queued"
                                 : j.status === "paused"
                                   ? "Paused"
+                                  : j.status === "verifying"
+                                    ? "Checking"
                                 : `${Math.round(ratio * 100)}%`}
                         </span>
                       </li>

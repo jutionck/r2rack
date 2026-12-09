@@ -124,7 +124,15 @@ export interface TextPreview {
 }
 
 export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move" | "rename" | "delete";
-export type TransferStatus = "queued" | "paused" | "listing" | "running" | "done" | "error" | "canceled";
+export type TransferStatus =
+  | "queued"
+  | "paused"
+  | "listing"
+  | "running"
+  | "verifying"
+  | "done"
+  | "error"
+  | "canceled";
 
 export interface Job {
   id: string;
@@ -151,6 +159,10 @@ export interface Job {
   target: Target | null;
   /** Saved, so it can be paused, resumed after a restart, or retried. */
   resumable: boolean;
+  /** Check the destination after copying (migrations). */
+  verify: boolean;
+  /** Files the last check confirmed at the destination. */
+  verified: number | null;
 }
 
 export interface Target {
@@ -309,7 +321,9 @@ export const api = {
   planRename: (accountId: string, bucket: string, key: string, newName: string) =>
     invoke<PlanSummary>("plan_rename", { accountId, bucket, key, newName }),
   /** Starts a planned upload, copy or move; replace=false skips keys that already exist. */
-  startPlan: (planId: string, replace: boolean) => invoke<Job>("start_plan", { planId, replace }),
+  /** `verify`: list the destination afterwards and fail files that are missing or differ (migrations). */
+  startPlan: (planId: string, replace: boolean, verify = false) =>
+    invoke<Job>("start_plan", { planId, replace, verify }),
   discardPlan: (planId: string) => invoke<void>("discard_plan", { planId }),
   /** Cached for 10 minutes in Rust unless refresh is set. */
   getUsage: (id: string, refresh = false) => invoke<Usage>("get_usage", { id, refresh }),

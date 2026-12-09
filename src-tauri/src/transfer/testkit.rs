@@ -21,7 +21,7 @@ pub struct FakeS3 {
     pub ranged_gets: usize,
 }
 
-fn etag(body: &[u8]) -> String {
+pub fn etag(body: &[u8]) -> String {
     format!("\"{}\"", md5_b64(body).chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())
 }
 
@@ -243,6 +243,8 @@ pub fn ctx() -> Arc<JobCtx> {
         finished_at: None,
         target: None,
         resumable: false,
+        verify: false,
+        verified: None,
     };
     Arc::new(JobCtx {
         id: "t".into(),

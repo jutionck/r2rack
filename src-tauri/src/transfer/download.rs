@@ -583,6 +583,8 @@ pub(super) mod tests {
             finished_at: None,
             target: None,
             resumable: false,
+            verify: false,
+            verified: None,
         };
         Arc::new(JobCtx {
             id: "t".into(),
