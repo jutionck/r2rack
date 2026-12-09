@@ -253,7 +253,8 @@ Other components:
 Page-level pieces:
 - `PageHeader`: draggable 52px toolbar with the title and at most one primary action
 - `NetworkBanner`: shows itself when offline or unstable
-- `UpdateBanner`: 40px strip under it when a new version is out: version, what installing does (restarts, cancels running transfers), "What's new" (ghost, opens the release), "Install and restart" (secondary) and a close button for this session. While installing it shows download progress
+- `UpdateBanner`: 40px strip under it when a new version is out: version, what installing does (restarts, cancels running transfers), "What's new" (ghost, opens `WhatsNew`), "Install and restart" (secondary) and a close button for this session. While installing it shows download progress. On the first launch after an update it shows once "r2rack was updated to X" with "What's new"
+- `WhatsNew` (`src/components/WhatsNew.tsx`, lazy-loaded because of the markdown renderer): modal with the GitHub release notes of a version. Headings and lists use the type scale, links open in the browser. Footer: "View on GitHub" (ghost) and "Install and restart" when that version isn't installed yet, otherwise Close. Also opened from About
 - `Sidebar`: dark shell; logo row, nav, and a footer with the theme switch, connection status and security note
 
 ## Copy (English)
