@@ -40,6 +40,7 @@ Available now:
 - Copy or move files and folders to another folder, bucket or account. Inside one account R2 copies on its side; between accounts the data streams through your computer
 - Rename files and folders, and delete them after a confirmation that shows how many files and how much data will go
 - Right-click a file or folder for its actions, including a download link to share that works for 1 hour, 1 day or 7 days
+- Migrate a whole folder from your computer (or a mounted server folder) or a whole R2 bucket into R2: a scan shows how many files are already there and estimates the billed requests before anything is copied, and the migration runs in the transfer queue, so it can be paused and survives restarts
 - A background transfer queue with progress, retries, pause and resume, and cancel. The queue survives restarts: unfinished transfers come back paused and continue with the files that aren't done yet, and failed files can be retried
 - Storage per bucket and operations this month for each account, compared with that account's free tier (needs an optional analytics token, see below)
 - Optional read-only access for AI assistants (Claude, Cursor) through MCP, off by default (see [AI assistants](#ai-assistants-mcp))
