@@ -3,6 +3,7 @@ mod browse;
 mod db;
 mod error;
 mod mcp;
+mod mcp_clients;
 mod net;
 mod objects;
 mod r2_client;
@@ -35,11 +36,15 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(&dir.join("r2rack.db"))?;
+            let mcp_on = db::get_setting(&conn, db::MCP_ENABLED)?.as_deref() == Some("1");
             app.manage(accounts::AppState {
                 db: Mutex::new(conn),
                 clients: Default::default(),
                 usage: Default::default(),
             });
+            if mcp_on {
+                std::thread::spawn(mcp_clients::refresh_outdated);
+            }
             transfer::spawn_ticker(app.handle().clone());
             Ok(())
         })
@@ -82,6 +87,9 @@ pub fn run() {
             usage::get_usage,
             mcp::get_mcp_settings,
             mcp::set_mcp_enabled,
+            mcp_clients::list_mcp_clients,
+            mcp_clients::connect_mcp_client,
+            mcp_clients::disconnect_mcp_client,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

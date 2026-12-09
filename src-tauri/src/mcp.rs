@@ -87,17 +87,21 @@ pub struct McpSettings {
     pub command: String,
 }
 
-#[tauri::command]
-pub async fn get_mcp_settings(state: tauri::State<'_, AppState>) -> AppResult<McpSettings> {
-    let enabled = db::get_setting(&state.db.lock().unwrap(), db::MCP_ENABLED)?.as_deref() == Some("1");
+/// Absolute path assistants should run (with the argument `mcp`).
+pub fn command_path() -> AppResult<String> {
     // An AppImage runs from a temporary mount; the stable path is the .AppImage file itself.
-    let command = match std::env::var_os("APPIMAGE") {
+    let path = match std::env::var_os("APPIMAGE") {
         Some(p) => PathBuf::from(p),
         None => std::env::current_exe()
             .map_err(|e| AppError::Other(format!("Could not find the r2rack executable: {e}")))?,
-    }
-    .to_string_lossy()
-    .into_owned();
+    };
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn get_mcp_settings(state: tauri::State<'_, AppState>) -> AppResult<McpSettings> {
+    let enabled = db::get_setting(&state.db.lock().unwrap(), db::MCP_ENABLED)?.as_deref() == Some("1");
+    let command = command_path()?;
     Ok(McpSettings { enabled, command })
 }
 

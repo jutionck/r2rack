@@ -273,7 +273,21 @@ export const api = {
   getUsage: (id: string, refresh = false) => invoke<Usage>("get_usage", { id, refresh }),
   getMcpSettings: () => invoke<McpSettings>("get_mcp_settings"),
   setMcpEnabled: (enabled: boolean) => invoke<void>("set_mcp_enabled", { enabled }),
+  /** Paths are decided in Rust; only the client id goes over. */
+  listMcpClients: () => invoke<McpClient[]>("list_mcp_clients"),
+  connectMcpClient: (id: string) => invoke<McpClient>("connect_mcp_client", { id }),
+  disconnectMcpClient: (id: string) => invoke<McpClient>("disconnect_mcp_client", { id }),
 };
+
+export interface McpClient {
+  id: string;
+  name: string;
+  /** "outdated" = set up with another copy of r2rack (moved or dev build). */
+  state: "connected" | "outdated" | "available" | "missing" | "error";
+  detail: string | null;
+  configPath: string | null;
+  restart: string;
+}
 
 /** Read-only MCP server (`r2rack mcp`). `command` is this executable's path. */
 export interface McpSettings {
