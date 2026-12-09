@@ -41,6 +41,7 @@ Available now:
 - Rename files and folders, and delete them after a confirmation that shows how many files and how much data will go
 - A background transfer queue with progress, retries, resume for ZIP entries, and cancel
 - Storage per bucket and operations this month for each account, compared with that account's free tier (needs an optional analytics token, see below)
+- Optional read-only access for AI assistants (Claude, Cursor) through MCP, off by default (see [AI assistants](#ai-assistants-mcp))
 - Light and dark themes
 
 ## Install
@@ -96,6 +97,16 @@ r2rack stores secrets through the Secret Service API, so it needs a running keyr
 ### Updates
 
 r2rack checks GitHub Releases for a new version once, a few seconds after it starts, and you can check again on the About page. When one is out, a strip at the top offers **Install and restart**, and **What's new** shows the release notes without leaving the app. Updates are signed, and r2rack refuses any update whose signature doesn't match the project's key. On Linux, updating a `.deb` or `.rpm` install asks for your password.
+
+### AI assistants (MCP)
+
+r2rack can act as a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP clients can answer questions like "which bucket holds last month's invoices" or "how close is my work account to the free tier". Turn it on under **About → AI assistants (MCP)** and copy the setup snippet shown there. For Claude Code it is:
+
+```sh
+claude mcp add r2rack -- /Applications/r2rack.app/Contents/MacOS/r2rack mcp
+```
+
+On Windows and Linux use the path to the installed `r2rack` executable (the app shows it). The assistant can list accounts, buckets and folders, read file details and the start of text files, create temporary download links (up to 24 hours) and read usage. It can't upload, rename, move or delete anything. Keys stay in the keychain and are never sent to the assistant. Every listing is a billed Class A operation, so each assistant session stops after 50 listings. Turning the setting off blocks the next request right away.
 
 ## How your credentials are handled
 

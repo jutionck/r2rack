@@ -58,6 +58,8 @@ src/ (React)
 
 ## After the eight milestones (v0.3.0 and later)
 - **Done.** Delete files and folders (confirmation with file count and size; one free DeleteObject per key, folder markers last) and rename (copy inside R2 + delete, refuses a taken name, a folder with several files asks first). Move and rename also clean up empty folder markers.
+- **In progress (v0.4.0).** Read-only MCP server: the same executable run as `r2rack mcp` (stdio, `rmcp`), opt-in on About, tools list_accounts / list_buckets / list_objects / get_object_info / read_text_file / create_download_link / get_usage, 50 listings per session. Core functions were split from the Tauri commands so both share them.
+- **Planned (v0.5.0).** Migration wizard into R2 from a local folder, another S3-compatible service, or another R2 account (whole bucket). Needs a transfer queue that survives restarts first (manifest in SQLite). Very large S3 migrations get pointed to Cloudflare Super Slurper instead.
 - Next ideas: share links (presigned URLs), create and delete buckets, a transfer queue that survives restarts, search across a bucket. Small items are tracked as `good first issue` on GitHub.
 
 ## Verification

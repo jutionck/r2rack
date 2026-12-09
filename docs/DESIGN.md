@@ -250,6 +250,8 @@ Other components:
 - `UsagePanel` (`src/components/UsagePanel.tsx`): Dashboard section with one card per account that has an analytics token. Three meters (Storage, Class A, Class B) with the value and the share of the free tier on the right; the bar turns `danger` from 80%. Under the meters, the largest buckets in mono with their size. Accounts without a token get a quiet row with an "Add token" button that opens the account form focused on the token field. Never show a total across accounts
 - Drop overlay: dashed `border-brand` box over the list with a single line naming the target folder in mono, and a spinner while files are checked
 
+- `McpCard` (`src/components/McpCard.tsx`, on About under the app card): title "AI assistants (MCP)", one paragraph saying what an assistant can and can't do, and a secondary "Turn on"/"Turn off" button on the right. When on: tabs (Claude Code, Claude Desktop/Cursor), a mono snippet with an icon button to copy it next to it, and a one-line note about the 50-listing limit
+
 Page-level pieces:
 - `PageHeader`: draggable 52px toolbar with the title and at most one primary action
 - `NetworkBanner`: shows itself when offline or unstable
