@@ -100,13 +100,13 @@ r2rack checks GitHub Releases for a new version once, a few seconds after it sta
 
 ### AI assistants (MCP)
 
-r2rack can act as a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP clients can answer questions like "which bucket holds last month's invoices" or "how close is my work account to the free tier". Turn it on under **About → AI assistants (MCP)** and copy the setup snippet shown there. For Claude Code it is:
+r2rack can act as a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP clients can answer questions like "which bucket holds last month's invoices" or "how close is my work account to the free tier". Turn it on under **About → AI assistants (MCP)**, then click **Connect** next to your client. r2rack finds Claude Code, Claude Desktop, Codex, OpenCode, Cursor, Gemini CLI, Windsurf and VS Code, adds only an `r2rack` entry to that client's settings (everything else stays, and the original file is kept once as `<file>.r2rack-backup`), and uses the path of the installed app. If you move or reinstall r2rack, it updates connected clients on the next start. Start a new session in the client afterwards.
+
+For other clients, or to do it by hand, run the r2rack executable with the argument `mcp`, for example:
 
 ```sh
 claude mcp add r2rack -- /Applications/r2rack.app/Contents/MacOS/r2rack mcp
-```
-
-On Windows and Linux use the path to the installed `r2rack` executable (the app shows it). The assistant can list accounts, buckets and folders, read file details and the start of text files, create temporary download links (up to 24 hours) and read usage. It can't upload, rename, move or delete anything. Keys stay in the keychain and are never sent to the assistant. Every listing is a billed Class A operation, so each assistant session stops after 50 listings. Turning the setting off blocks the next request right away.
+``` The assistant can list accounts, buckets and folders, read file details and the start of text files, create temporary download links (up to 24 hours) and read usage. It can't upload, rename, move or delete anything. Keys stay in the keychain and are never sent to the assistant. Every listing is a billed Class A operation, so each assistant session stops after 50 listings. Turning the setting off blocks the next request right away.
 
 You can just ask in plain words, or use the shortcuts r2rack offers as MCP prompts. In Claude Code they appear as slash commands when you type `/r2rack` (other clients list them in their prompt menu):
 
