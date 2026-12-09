@@ -12,9 +12,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use aws_sdk_s3::Client;
+use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::{ServerHandler, ServiceExt, schemars, tool, tool_handler, tool_router};
+use rmcp::model::{PromptMessage, Role};
+use rmcp::{
+    ServerHandler, ServiceExt, prompt, prompt_handler, prompt_router, schemars, tool, tool_handler, tool_router,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -154,6 +158,7 @@ pub struct R2Server {
     state: Arc<AppState>,
     lists: Arc<AtomicU32>,
     tool_router: ToolRouter<Self>,
+    prompt_router: PromptRouter<Self>,
 }
 
 #[derive(Serialize)]
@@ -192,7 +197,12 @@ fn iso_opt(ms: Option<i64>) -> Value {
 #[tool_router(router = tool_router)]
 impl R2Server {
     pub fn new(state: AppState) -> Self {
-        Self { state: Arc::new(state), lists: Arc::new(AtomicU32::new(0)), tool_router: Self::tool_router() }
+        Self {
+            state: Arc::new(state),
+            lists: Arc::new(AtomicU32::new(0)),
+            tool_router: Self::tool_router(),
+            prompt_router: Self::prompt_router(),
+        }
     }
 
     fn ensure_enabled(&self) -> Result<(), String> {
@@ -366,11 +376,130 @@ impl R2Server {
     }
 }
 
+// ---------- prompts (slash commands in clients that support them) ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct UsagePrompt {
+    /// Account name; leave empty for every account.
+    #[serde(default)]
+    pub account: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct BrowsePrompt {
+    /// Account name.
+    pub account: String,
+    /// Bucket; leave empty to list the buckets.
+    #[serde(default)]
+    pub bucket: Option<String>,
+    /// Folder inside the bucket, for example "photos/2024/".
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct FindPrompt {
+    /// Account name.
+    pub account: String,
+    pub bucket: String,
+    /// Any part of a file or folder name, without the extension if you like.
+    pub name: String,
+    /// Folder to start in; empty for the bucket root.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct FilePrompt {
+    /// Account name.
+    pub account: String,
+    pub bucket: String,
+    /// Full file key, for example "config/app.json".
+    pub key: String,
+}
+
+fn ask(text: String) -> Vec<PromptMessage> {
+    vec![PromptMessage::new_text(Role::User, text)]
+}
+
+fn given(v: &Option<String>) -> Option<&str> {
+    v.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// `the folder "x/"`, or `the root` when no folder was given.
+fn folder_phrase(v: &Option<String>) -> String {
+    given(v).map_or_else(|| "the root".to_string(), |f| format!("the folder \"{f}\""))
+}
+
+#[prompt_router]
+impl R2Server {
+    #[prompt(name = "usage", description = "Storage and operations this month, per account, against each account's own free tier")]
+    async fn usage_prompt(&self, Parameters(p): Parameters<UsagePrompt>) -> Vec<PromptMessage> {
+        let which = match given(&p.account) {
+            Some(a) => format!("the r2rack account \"{a}\""),
+            None => "every r2rack account (call list_accounts first)".into(),
+        };
+        ask(format!(
+            "Use the r2rack tools to show R2 usage for {which}. For each account call get_usage and give storage, \
+             Class A and Class B operations as a share of that account's own free tier, plus its largest buckets. \
+             Keep accounts separate and never add them up. If an account has no analytics token, say so in one line."
+        ))
+    }
+
+    #[prompt(name = "browse", description = "Show the buckets of an account, or one folder of a bucket")]
+    async fn browse_prompt(&self, Parameters(p): Parameters<BrowsePrompt>) -> Vec<PromptMessage> {
+        let text = match given(&p.bucket) {
+            None => format!("Use the r2rack tools to list the buckets in the account \"{}\".", p.account),
+            Some(b) => format!(
+                "Use the r2rack tools to show {} of bucket \"{b}\" in the account \"{}\": \
+                 subfolders first, then files with size and date. List only this one folder and don't open subfolders \
+                 unless I ask; if there's a next page, say so instead of loading it.",
+                folder_phrase(&p.folder),
+                p.account
+            ),
+        };
+        ask(text)
+    }
+
+    #[prompt(name = "find", description = "Look for files or folders by any part of the name (no file type needed), in one folder and a few levels below it")]
+    async fn find_prompt(&self, Parameters(p): Parameters<FindPrompt>) -> Vec<PromptMessage> {
+        ask(format!(
+            "Use the r2rack tools to find files and folders whose name contains \"{}\" (case-insensitive, any file type) in bucket \"{}\" of the account \"{}\", \
+             starting in {}. Every listing is a billed Class A operation, so use at most 10 list_objects \
+             calls: prefer folders whose names look related, and stop as soon as you find matches. Report the full keys \
+             (folders end in \"/\") with size and date for files, and say which folders you didn't check.",
+            p.name,
+            p.bucket,
+            p.account,
+            folder_phrase(&p.folder)
+        ))
+    }
+
+    #[prompt(name = "read", description = "Read a text file (config, log, CSV, JSON) and summarize it")]
+    async fn read_prompt(&self, Parameters(p): Parameters<FilePrompt>) -> Vec<PromptMessage> {
+        ask(format!(
+            "Use the r2rack tools to read \"{}\" in bucket \"{}\" of the account \"{}\" with read_text_file, then \
+             summarize what it contains. Mention if the file was cut off.",
+            p.key, p.bucket, p.account
+        ))
+    }
+
+    #[prompt(name = "link", description = "Create a temporary download link for a file (1 hour)")]
+    async fn link_prompt(&self, Parameters(p): Parameters<FilePrompt>) -> Vec<PromptMessage> {
+        ask(format!(
+            "Use the r2rack tools to create a download link for \"{}\" in bucket \"{}\" of the account \"{}\", \
+             valid for 60 minutes. Show the link and when it expires.",
+            p.key, p.bucket, p.account
+        ))
+    }
+}
+
 #[tool_handler(router = self.tool_router, name = "r2rack", instructions = "Read-only access to the Cloudflare R2 accounts saved in the r2rack desktop app. \
 Start with list_accounts. Every listing (list_buckets, list_objects) is a billed R2 Class A operation: \
 browse one folder at a time, follow nextCursor only when needed, and never crawl a whole bucket. \
 Usage numbers belong to one account and are compared with that account's own free tier; don't add accounts together. \
 Nothing here can upload, change or delete files; point the user to the r2rack app for that.")]
+#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for R2Server {}
 
 #[cfg(test)]

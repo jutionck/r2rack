@@ -108,6 +108,16 @@ claude mcp add r2rack -- /Applications/r2rack.app/Contents/MacOS/r2rack mcp
 
 On Windows and Linux use the path to the installed `r2rack` executable (the app shows it). The assistant can list accounts, buckets and folders, read file details and the start of text files, create temporary download links (up to 24 hours) and read usage. It can't upload, rename, move or delete anything. Keys stay in the keychain and are never sent to the assistant. Every listing is a billed Class A operation, so each assistant session stops after 50 listings. Turning the setting off blocks the next request right away.
 
+You can just ask in plain words, or use the shortcuts r2rack offers as MCP prompts. In Claude Code they appear as slash commands when you type `/r2rack` (other clients list them in their prompt menu):
+
+| Prompt | Arguments | What it does |
+|---|---|---|
+| `usage` | account (optional) | Storage and operations this month for each account, against that account's own free tier |
+| `browse` | account, bucket and folder (optional) | Buckets of an account, or one folder of a bucket |
+| `find` | account, bucket, name, folder (optional) | Looks for a file by name with at most 10 listings |
+| `read` | account, bucket, key | Reads a text file and summarizes it |
+| `link` | account, bucket, key | A download link that works for 1 hour |
+
 ## How your credentials are handled
 
 - The Secret Access Key and the optional analytics token are stored in the operating system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Account names and IDs are kept in a local SQLite database without the secret.
