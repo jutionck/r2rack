@@ -11,6 +11,8 @@ const REMOTE = new Set([
   "preview_text",
   "plan_upload",
   "plan_copy",
+  "plan_delete",
+  "plan_rename",
   "get_usage",
 ]);
 
@@ -120,7 +122,7 @@ export interface TextPreview {
   truncated: boolean;
 }
 
-export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move";
+export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move" | "rename" | "delete";
 export type TransferStatus = "queued" | "listing" | "running" | "done" | "error" | "canceled";
 
 export interface Job {
@@ -258,6 +260,12 @@ export const api = {
   planUpload: (token: string, accountId: string, bucket: string, prefix: string) =>
     invoke<PlanSummary>("plan_upload", { token, accountId, bucket, prefix }),
   planCopy: (req: CopyRequest) => invoke<PlanSummary>("plan_copy", { req }),
+  /** Lists what would be deleted; nothing is deleted until startPlan. */
+  planDelete: (accountId: string, bucket: string, basePrefix: string, selections: string[], label: string) =>
+    invoke<PlanSummary>("plan_delete", { accountId, bucket, basePrefix, selections, label }),
+  /** Fails when the new name is taken. `key` is an object key or a folder prefix ending in "/". */
+  planRename: (accountId: string, bucket: string, key: string, newName: string) =>
+    invoke<PlanSummary>("plan_rename", { accountId, bucket, key, newName }),
   /** Starts a planned upload, copy or move; replace=false skips keys that already exist. */
   startPlan: (planId: string, replace: boolean) => invoke<Job>("start_plan", { planId, replace }),
   discardPlan: (planId: string) => invoke<void>("discard_plan", { planId }),

@@ -2,6 +2,7 @@
 //! progress is pushed to the frontend as `transfer-update` events.
 
 pub mod copy;
+pub mod delete;
 pub mod download;
 pub mod paths;
 #[cfg(test)]
@@ -45,6 +46,8 @@ pub enum Mode {
     Upload,
     Copy,
     Move,
+    Rename,
+    Delete,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -161,6 +164,13 @@ enum Work {
     Copy {
         req: CopyRequest,
         entries: Vec<copy::CopyEntry>,
+        markers: copy::Markers,
+    },
+    Delete {
+        account_id: String,
+        bucket: String,
+        prefix: String,
+        entries: Vec<delete::DelEntry>,
     },
 }
 
@@ -589,6 +599,10 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
             label: req.label.clone(),
             existing,
             work: Work::Copy {
+                markers: copy::Markers {
+                    create: Vec::new(),
+                    delete: if req.mode == Mode::Move { listing.markers } else { Vec::new() },
+                },
                 req,
                 entries: listing.entries,
             },
@@ -654,12 +668,12 @@ pub async fn start_plan(
             });
             Ok(job)
         }
-        Work::Copy { req, entries } => {
+        Work::Copy { req, entries, markers } => {
             let (src_acc, src) = account_client(app.clone(), req.src_account_id.clone()).await?;
             let (dst_acc, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
             let total = entries.len() as u64;
             let entries: Vec<copy::CopyEntry> = entries.into_iter().filter(|e| keep(&e.dst_key)).collect();
-            if entries.is_empty() {
+            if entries.is_empty() && markers.is_empty() {
                 return Err(AppError::Invalid("Nothing to copy".into()));
             }
             let dest = format!("{}/{}", req.dst_bucket, req.dst_prefix);
@@ -677,19 +691,185 @@ pub async fn start_plan(
             let same_account = src_acc.id == dst_acc.id;
             let src = Arc::new(copy::Side { client: src, bucket: req.src_bucket });
             let dst = Arc::new(copy::Side { client: dst, bucket: req.dst_bucket });
-            let (mode, verb) = (req.mode, if req.mode == Mode::Move { "move" } else { "copy" });
+            let verb = match req.mode {
+                Mode::Move => "move",
+                Mode::Rename => "rename",
+                _ => "copy",
+            };
+            let delete_source = matches!(req.mode, Mode::Move | Mode::Rename);
             tauri::async_runtime::spawn(async move {
                 let _slot = job_slots.acquire_owned().await;
                 if ctx.canceled() {
                     return;
                 }
                 ctx.update(|j| j.status = Status::Running);
-                copy::run(&ctx, src, dst, same_account, mode == Mode::Move, file_slots, part_slots, entries).await;
+                copy::run(&ctx, src.clone(), dst.clone(), same_account, delete_source, file_slots, part_slots, entries).await;
+                if !ctx.canceled() && ctx.snapshot().files_failed == 0 && !markers.is_empty() {
+                    copy::apply_markers(&ctx, &src, &dst, markers).await;
+                }
                 finish(&ctx, Ok(()), verb);
             });
             Ok(job)
         }
+        Work::Delete {
+            account_id,
+            bucket,
+            prefix,
+            entries,
+        } => {
+            let (acc, client) = account_client(app.clone(), account_id).await?;
+            let mut job = new_job(Mode::Delete, plan.label, &acc, bucket.clone(), format!("{bucket}/{prefix}"));
+            job.files_total = entries.len() as u64;
+            job.bytes_total = entries.iter().map(|e| e.size).sum();
+            job.target = Some(Target {
+                account_id: acc.id.clone(),
+                account_name: acc.name.clone(),
+                bucket: bucket.clone(),
+                prefix,
+            });
+            let ctx = register(&transfers, &job);
+            tauri::async_runtime::spawn(async move {
+                let _slot = job_slots.acquire_owned().await;
+                if ctx.canceled() {
+                    return;
+                }
+                ctx.update(|j| j.status = Status::Running);
+                delete::run(&ctx, &client, &bucket, file_slots, entries).await;
+                finish(&ctx, Ok(()), "delete");
+            });
+            Ok(job)
+        }
     }
+}
+
+/// List what a delete would remove. Folders are listed (Class A); the deletes themselves are free.
+#[tauri::command]
+pub async fn plan_delete(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    account_id: String,
+    bucket: String,
+    base_prefix: String,
+    selections: Vec<String>,
+    label: String,
+) -> AppResult<PlanSummary> {
+    valid_folder(&base_prefix)?;
+    if selections.is_empty() || selections.iter().any(|s| s.is_empty() || !s.starts_with(&base_prefix) || s == &base_prefix) {
+        return Err(AppError::Invalid("Select the items to delete".into()));
+    }
+    let (_, client) = account_client(app, account_id.clone()).await?;
+    let listing = copy::enumerate(&client, &bucket, &base_prefix, &selections, &base_prefix).await?;
+    let mut entries: Vec<delete::DelEntry> =
+        listing.entries.iter().map(|e| delete::DelEntry { key: e.src_key.clone(), size: e.size }).collect();
+    let summary = summarize(entries.iter().map(|e| (e.key.as_str(), e.size)), &HashSet::new(), &base_prefix, &[]);
+    // Markers go last, so a folder only disappears once its files are gone.
+    entries.extend(listing.markers.into_iter().map(|key| delete::DelEntry { key, size: 0 }));
+    if entries.is_empty() {
+        return Err(AppError::Invalid("Nothing to delete. The items may already be gone; reload the folder".into()));
+    }
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label,
+            existing: HashSet::new(),
+            work: Work::Delete {
+                account_id,
+                bucket,
+                prefix: base_prefix,
+                entries,
+            },
+        },
+    );
+    Ok(summary)
+}
+
+/// Rename a file or folder inside its folder. R2 has no rename, so this copies inside
+/// R2 and deletes the originals, like a move. Refuses when the new name is taken.
+#[tauri::command]
+pub async fn plan_rename(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    account_id: String,
+    bucket: String,
+    key: String,
+    new_name: String,
+) -> AppResult<PlanSummary> {
+    let new_name = copy::clean_name(&new_name)?;
+    let folder = key.ends_with('/');
+    let trimmed = key.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err(AppError::Invalid("Choose a file or folder to rename".into()));
+    }
+    let parent = match trimmed.rfind('/') {
+        Some(i) => &key[..=i],
+        None => "",
+    };
+    let old_name = &trimmed[parent.len()..];
+    if old_name == new_name {
+        return Err(AppError::Invalid("That's already its name".into()));
+    }
+    let new_key = format!("{parent}{new_name}{}", if folder { "/" } else { "" });
+    if new_key.len() > upload::MAX_KEY {
+        return Err(AppError::Invalid("That name is too long for R2".into()));
+    }
+
+    let (acc, client) = account_client(app, account_id.clone()).await?;
+    let taken = if folder {
+        let page = client.list_objects_v2().bucket(&bucket).prefix(&new_key).max_keys(1).send().await;
+        page.map(|p| p.key_count().unwrap_or(0) > 0).map_err(|e| AppError::Other(crate::r2_client::classify(&e).message))?
+    } else {
+        match client.head_object().bucket(&bucket).key(&new_key).send().await {
+            Ok(_) => true,
+            Err(e) if e.as_service_error().is_some_and(|s| s.is_not_found()) => false,
+            Err(e) => return Err(AppError::Other(crate::r2_client::classify(&e).message)),
+        }
+    };
+    if taken {
+        return Err(AppError::Invalid(format!("Something named {new_name} is already in this folder")));
+    }
+
+    let sel = vec![key.clone()];
+    let mut listing = copy::enumerate(&client, &bucket, parent, &sel, parent).await?;
+    for e in &mut listing.entries {
+        e.dst_key = copy::renamed(parent, &key, &new_name, &e.src_key);
+        if e.dst_key.len() > upload::MAX_KEY {
+            return Err(AppError::Invalid(format!("{}: the new name would be too long for R2", e.src_key)));
+        }
+    }
+    if listing.entries.is_empty() && listing.markers.is_empty() {
+        return Err(AppError::Invalid("Nothing to rename. It may already be gone; reload the folder".into()));
+    }
+    let markers = copy::Markers {
+        create: listing.markers.iter().map(|m| copy::renamed(parent, &key, &new_name, m)).collect(),
+        delete: listing.markers,
+    };
+    let summary = summarize(listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)), &HashSet::new(), parent, &[]);
+    let req = CopyRequest {
+        mode: Mode::Rename,
+        src_account_id: acc.id.clone(),
+        src_bucket: bucket.clone(),
+        base_prefix: parent.to_string(),
+        selections: sel,
+        dst_account_id: acc.id,
+        dst_bucket: bucket,
+        dst_prefix: parent.to_string(),
+        label: format!("{old_name} → {new_name}"),
+    };
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label: req.label.clone(),
+            existing: HashSet::new(),
+            work: Work::Copy {
+                req,
+                entries: listing.entries,
+                markers,
+            },
+        },
+    );
+    Ok(summary)
 }
 
 /// Drop a plan the user canceled in the confirmation dialog.

@@ -47,12 +47,74 @@ pub struct Listing {
     pub folder_prefixes: Vec<String>,
     /// Destination keys of selected single objects (checked with HEAD).
     pub file_keys: Vec<String>,
+    /// Empty "folder/" marker objects found under selected folders (source keys).
+    pub markers: Vec<String>,
+}
+
+/// Folder markers to fix up after a move or rename: without this an empty marker
+/// stays behind and the old folder keeps showing up.
+#[derive(Debug, Default)]
+pub struct Markers {
+    /// Destination markers to create (rename of a folder that has a marker).
+    pub create: Vec<String>,
+    /// Source markers to delete once every file moved.
+    pub delete: Vec<String>,
+}
+
+impl Markers {
+    pub fn is_empty(&self) -> bool {
+        self.create.is_empty() && self.delete.is_empty()
+    }
+}
+
+/// Create and delete folder markers. Runs only after every file was moved.
+pub async fn apply_markers(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, markers: Markers) {
+    for key in markers.create {
+        let put = with_retry(ctx, || {
+            let put = dst.client.put_object().bucket(&dst.bucket).key(&key);
+            call(ctx, put.content_md5(md5_b64(b"")).body(ByteStream::from_static(b"")).send())
+        })
+        .await;
+        if let Err(Fail::Retryable(m) | Fail::Fatal(m)) = put {
+            ctx.fail(format!("{key}: {m}"));
+            return; // keep the old marker so the folder doesn't vanish
+        }
+    }
+    for key in markers.delete {
+        let del = with_retry(ctx, || call(ctx, src.client.delete_object().bucket(&src.bucket).key(&key).send())).await;
+        if let Err(Fail::Retryable(m) | Fail::Fatal(m)) = del {
+            ctx.fail(format!("{key}: {m}"));
+        }
+    }
+}
+
+/// Validate a new name for a file or folder.
+pub fn clean_name(name: &str) -> AppResult<String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err(AppError::Invalid("Enter a name".into()));
+    }
+    if n.contains('/') {
+        return Err(AppError::Invalid("Use a name without /".into()));
+    }
+    if n == "." || n == ".." {
+        return Err(AppError::Invalid("That name isn't allowed".into()));
+    }
+    Ok(n.to_string())
+}
+
+/// Where `key` lands when the selected item `sel` (a key, or a prefix ending in '/')
+/// under `parent` is renamed to `new_name`.
+pub fn renamed(parent: &str, sel: &str, new_name: &str, key: &str) -> String {
+    let folder = if sel.ends_with('/') { "/" } else { "" };
+    format!("{parent}{new_name}{folder}{}", &key[sel.len()..])
 }
 
 impl Listing {
     fn push(&mut self, src_key: &str, size: i64, etag: Option<&str>, base: &str, dst_prefix: &str) {
         if src_key.ends_with('/') {
-            return; // folder marker
+            self.markers.push(src_key.to_string()); // folder marker, no content
+            return;
         }
         let dst_key = format!("{dst_prefix}{}", &src_key[base.len()..]);
         if dst_key.len() > MAX_KEY {
@@ -625,6 +687,50 @@ mod tests {
         let s = state.lock().unwrap();
         assert_eq!(s.objects.get("b/backup/docs/r.pdf").map(Vec::as_slice), Some(&b"%PDF"[..]));
         assert!(s.objects.contains_key("b/docs/r.pdf"), "copy removed the original");
+    }
+
+    #[tokio::test]
+    async fn renames_a_folder_with_its_marker() {
+        let (client, state) = fake_s3().await;
+        {
+            let mut s = state.lock().unwrap();
+            s.objects.insert("b/p/old/".into(), Vec::new());
+            s.objects.insert("b/p/old/a.txt".into(), b"aa".to_vec());
+            s.objects.insert("b/p/old/sub/c.txt".into(), b"cc".to_vec());
+            s.objects.insert("b/p/older/keep.txt".into(), b"k".to_vec());
+        }
+        let sel = vec!["p/old/".to_string()];
+        let mut listing = enumerate(&client, "b", "p/", &sel, "p/").await.unwrap();
+        for e in &mut listing.entries {
+            e.dst_key = renamed("p/", "p/old/", "new", &e.src_key);
+        }
+        assert_eq!(listing.markers, vec!["p/old/".to_string()]);
+        let markers = Markers {
+            create: listing.markers.iter().map(|m| renamed("p/", "p/old/", "new", m)).collect(),
+            delete: listing.markers.clone(),
+        };
+        let side = Arc::new(Side { client, bucket: "b".into() });
+        let c = ctx();
+        let (s6, s8) = (Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)));
+        run(&c, side.clone(), side.clone(), true, true, s6, s8, listing.entries).await;
+        apply_markers(&c, &side, &side, markers).await;
+        assert_eq!(c.snapshot().failures, Vec::<String>::new());
+        let s = state.lock().unwrap();
+        let mut keys: Vec<&str> = s.objects.keys().map(String::as_str).collect();
+        keys.sort();
+        assert_eq!(keys, vec!["b/p/new/", "b/p/new/a.txt", "b/p/new/sub/c.txt", "b/p/older/keep.txt"]);
+    }
+
+    #[test]
+    fn rename_mapping_and_names() {
+        assert_eq!(renamed("a/", "a/old.txt", "new.txt", "a/old.txt"), "a/new.txt");
+        assert_eq!(renamed("a/", "a/old/", "new", "a/old/x/y.jpg"), "a/new/x/y.jpg");
+        assert_eq!(renamed("a/", "a/old/", "new", "a/old/"), "a/new/");
+        assert_eq!(renamed("", "top/", "renamed", "top/f"), "renamed/f");
+        assert_eq!(clean_name("  report v2.pdf ").unwrap(), "report v2.pdf");
+        assert!(clean_name("a/b").is_err());
+        assert!(clean_name("  ").is_err());
+        assert!(clean_name("..").is_err());
     }
 
     #[test]

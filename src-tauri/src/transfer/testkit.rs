@@ -41,7 +41,7 @@ fn decode(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// S3 subset: Get (Range, If-Match), Put (Content-MD5 checked), CopyObject, Delete,
+/// S3 subset: ListObjectsV2 (one page), Get (Range, If-Match), Put (Content-MD5 checked), CopyObject, Delete,
 /// multipart create/part/complete/abort. Path-style URLs.
 pub async fn fake_s3() -> (Client, Arc<Mutex<FakeS3>>) {
     let state = Arc::new(Mutex::new(FakeS3::default()));
@@ -96,6 +96,31 @@ pub async fn fake_s3() -> (Client, Arc<Mutex<FakeS3>>) {
                         let mut s = st.lock().unwrap();
                         let md5_ok = headers.get("content-md5").map(|m| *m == md5_b64(&body));
                         match (method.as_str(), q.get("uploadId"), q.contains_key("uploads")) {
+                            ("GET", None, _) if q.contains_key("list-type") => {
+                                // ListObjectsV2 without delimiter, one page.
+                                let bucket = path.trim_end_matches('/');
+                                let prefix = decode(q.get("prefix").copied().unwrap_or(""));
+                                let max: usize = q.get("max-keys").and_then(|m| m.parse().ok()).unwrap_or(1000);
+                                let full = format!("{bucket}/{prefix}");
+                                let mut keys: Vec<(&String, &Vec<u8>)> =
+                                    s.objects.iter().filter(|(k, _)| k.starts_with(&full)).collect();
+                                keys.sort();
+                                keys.truncate(max);
+                                let mut xml = format!(
+                                    "<ListBucketResult><Name>{bucket}</Name><KeyCount>{}</KeyCount><IsTruncated>false</IsTruncated>",
+                                    keys.len()
+                                );
+                                for (k, v) in keys {
+                                    let tag = etag(v).replace('"', "&quot;");
+                                    xml.push_str(&format!(
+                                        "<Contents><Key>{}</Key><Size>{}</Size><ETag>{tag}</ETag></Contents>",
+                                        &k[bucket.len() + 1..],
+                                        v.len()
+                                    ));
+                                }
+                                xml.push_str("</ListBucketResult>");
+                                ("200 OK", "Content-Type: application/xml\r\n".to_string(), xml.into_bytes(), None)
+                            }
                             ("GET", None, _) => match s.objects.get(&path).cloned() {
                                 None => ("404 Not Found", String::new(), b"<Error><Code>NoSuchKey</Code></Error>".to_vec(), None),
                                 Some(obj) if headers.get("if-match").is_some_and(|m| *m != etag(&obj)) => {

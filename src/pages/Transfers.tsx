@@ -1,7 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ArrowRightLeft, ChevronRight, Copy, File, FileArchive, FolderDown, FolderOpen, Upload, X } from "lucide-react";
+import {
+  ArrowRightLeft,
+  ChevronRight,
+  Copy,
+  File,
+  FileArchive,
+  FolderDown,
+  FolderOpen,
+  PencilLine,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
 import { type TransferMode, type TransferStatus } from "../lib/api";
@@ -18,8 +30,23 @@ const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
   canceled: { label: "Canceled", dot: "bg-fg-3/50" },
 };
 
-const MODE_ICON = { file: File, folder: FolderDown, zip: FileArchive, upload: Upload, copy: Copy, move: ArrowRightLeft };
-const RUNNING: Partial<Record<TransferMode, string>> = { upload: "Uploading", copy: "Copying", move: "Moving" };
+const MODE_ICON = {
+  file: File,
+  folder: FolderDown,
+  zip: FileArchive,
+  upload: Upload,
+  copy: Copy,
+  move: ArrowRightLeft,
+  rename: PencilLine,
+  delete: Trash2,
+};
+const RUNNING: Partial<Record<TransferMode, string>> = {
+  upload: "Uploading",
+  copy: "Copying",
+  move: "Moving",
+  rename: "Renaming",
+  delete: "Deleting",
+};
 
 function formatEta(seconds: number) {
   if (!isFinite(seconds) || seconds <= 0) return "";
@@ -101,13 +128,13 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-3">
             {color && <AccountDot color={color} />}
             <span className="shrink-0">{job.accountName}</span>
-            {job.mode !== "upload" && (
+            {job.mode !== "upload" && job.mode !== "delete" && (
               <>
                 <span>·</span>
                 <span className="shrink-0">{job.bucket}</span>
               </>
             )}
-            <span>→</span>
+            <span>{job.mode === "delete" ? "·" : "→"}</span>
             {job.target && job.target.accountId !== job.accountId && (
               <span className="shrink-0">{job.target.accountName} ·</span>
             )}
@@ -128,8 +155,8 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                       : `${n(processed)} / ${count(job.filesTotal, "file")}`),
                   job.filesSkipped > 0 &&
                     `${n(job.filesSkipped)} skipped, ${job.target ? "already at the destination" : "already up to date"}`,
-                  job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
-                  job.status === "running" && eta,
+                  job.mode !== "delete" && job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
+                  job.mode !== "delete" && job.status === "running" && eta,
                 ]
                   .filter(Boolean)
                   .join(" · ")}

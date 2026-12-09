@@ -68,6 +68,8 @@ pub fn run() {
             transfer::pick_upload_sources,
             transfer::plan_upload,
             transfer::plan_copy,
+            transfer::plan_delete,
+            transfer::plan_rename,
             transfer::start_plan,
             transfer::discard_plan,
             net::check_network,

@@ -14,8 +14,11 @@ import {
   Folder,
   FolderDown,
   Loader2,
+  MoreHorizontal,
+  PencilLine,
   RefreshCw,
   Search,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
@@ -24,6 +27,8 @@ import PageHeader from "../components/PageHeader";
 import FileDetail from "../components/FileDetail";
 import ConflictConfirm, { type WriteVerb } from "../components/ConflictConfirm";
 import DestinationPicker from "../components/DestinationPicker";
+import DeleteConfirm from "../components/DeleteConfirm";
+import RenameDialog from "../components/RenameDialog";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
@@ -398,6 +403,9 @@ function ObjectView({
   /** A checked plan with conflicts, waiting for Replace / Skip / Cancel. */
   const [confirm, setConfirm] = useState<{ plan: PlanSummary; verb: WriteVerb; target: string } | null>(null);
   const [picking, setPicking] = useState<"copy" | "move" | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ plan: PlanSummary; names: string[] } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -479,7 +487,10 @@ function ObjectView({
       onWriteFinished((job) => {
         const t = job.target;
         const intoHere = t && t.accountId === location.accountId && t.bucket === location.bucket && t.prefix === location.prefix;
-        const movedFromHere = job.mode === "move" && job.accountId === location.accountId && job.bucket === location.bucket;
+        const movedFromHere =
+          (job.mode === "move" || job.mode === "rename" || job.mode === "delete") &&
+          job.accountId === location.accountId &&
+          job.bucket === location.bucket;
         if (intoHere || movedFromHere) fetchFirst();
       }),
     [location.accountId, location.bucket, location.prefix, fetchFirst],
@@ -518,6 +529,45 @@ function ObjectView({
       setNotice({ ok: false, text: errorMessage(e) });
     } finally {
       setPlanning(false);
+    }
+  }
+
+  async function planDelete() {
+    setPlanning(true);
+    setNotice(null);
+    const selections = [...checked];
+    const names = selections.map((s) => s.slice(location.prefix.length));
+    try {
+      const label =
+        names.length === 1
+          ? `Delete ${names[0].replace(/\/$/, "")}`
+          : `Delete ${count(names.length, "item")} from ${location.bucket}/${location.prefix}`;
+      const plan = await api.planDelete(location.accountId, location.bucket, location.prefix, selections, label);
+      setDeleting({ plan, names });
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setPlanning(false);
+    }
+  }
+
+  async function confirmDelete(go: boolean) {
+    if (!deleting) return;
+    if (!go) {
+      api.discardPlan(deleting.plan.id).catch(() => {});
+      setDeleting(null);
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await launch(deleting.plan, false);
+      setChecked(new Set());
+      setSelected(null);
+    } catch (e) {
+      setNotice({ ok: false, text: errorMessage(e) });
+    } finally {
+      setDeleteBusy(false);
+      setDeleting(null);
     }
   }
 
@@ -617,9 +667,9 @@ function ObjectView({
             </label>
             {checked.size > 0 && (
               <ActionMenu
-                label="Copy or move"
+                label="Actions"
                 compact
-                icon={<Copy size={16} />}
+                icon={<MoreHorizontal size={16} />}
                 badge={checked.size}
                 busy={planning}
                 items={[
@@ -634,6 +684,22 @@ function ObjectView({
                     title: "Move to…",
                     description: "Copies, then deletes the originals",
                     onClick: () => setPicking("move"),
+                  },
+                  ...(checked.size === 1
+                    ? [
+                        {
+                          icon: <PencilLine size={16} />,
+                          title: "Rename…",
+                          description: "Copies to the new name inside R2, then deletes the original",
+                          onClick: () => setRenaming([...checked][0]),
+                        },
+                      ]
+                    : []),
+                  {
+                    icon: <Trash2 size={16} />,
+                    title: "Delete…",
+                    description: "Asks first. Deletes can't be undone",
+                    onClick: planDelete,
                   },
                 ]}
               />
@@ -732,6 +798,31 @@ function ObjectView({
               busy={planning}
               onPick={(dest) => planCopy(picking, dest)}
               onCancel={() => setPicking(null)}
+            />
+          )}
+          {renaming && (
+            <RenameDialog
+              accountId={location.accountId}
+              bucket={location.bucket}
+              itemKey={renaming}
+              onStarted={(job) => {
+                upsertJob(job);
+                setRenaming(null);
+                setChecked(new Set());
+                setSelected(null);
+                setNotice({ ok: true, text: `Added to queue: ${job.label}` });
+              }}
+              onCancel={() => setRenaming(null)}
+            />
+          )}
+          {deleting && (
+            <DeleteConfirm
+              plan={deleting.plan}
+              names={deleting.names}
+              where={target}
+              busy={deleteBusy}
+              onDelete={() => confirmDelete(true)}
+              onCancel={() => confirmDelete(false)}
             />
           )}
           {confirm && (

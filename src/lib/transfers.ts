@@ -25,7 +25,7 @@ function publish() {
   listeners.forEach((l) => l());
 }
 
-/** Called once when an upload, copy or move finishes; the Browser reloads affected folders. */
+/** Called once when an upload, copy, move, rename or delete finishes; the Browser reloads affected folders. */
 const writeListeners = new Set<(job: Job) => void>();
 export function onWriteFinished(cb: (job: Job) => void) {
   writeListeners.add(cb);
@@ -40,7 +40,7 @@ export function upsertJob(job: Job) {
     // Cached listings of the target folder (and, for a move, the source bucket) are stale.
     const t = job.target;
     listingCache.delete(listingKey({ accountId: t.accountId, bucket: t.bucket, prefix: t.prefix }));
-    if (job.mode === "move") {
+    if (job.mode === "move" || job.mode === "rename" || job.mode === "delete") {
       const src = `${job.accountId}\u0000${job.bucket}\u0000`;
       for (const k of listingCache.keys()) if (k.startsWith(src)) listingCache.delete(k);
     }
