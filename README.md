@@ -2,6 +2,8 @@
 
 An open-source desktop app for managing many Cloudflare R2 accounts with API tokens, without logging in to the Cloudflare dashboard. Built with Tauri, Rust and React; runs on macOS, Windows and Linux.
 
+Website: [r2rack.jutionck.com](https://r2rack.jutionck.com)
+
 > **Status: early development.** Browsing, downloading, uploading, copying or moving between buckets and accounts, and the usage dashboard work. Installers are not code-signed yet, so macOS and Windows warn on first launch; see [Install](#install).
 
 <picture>
