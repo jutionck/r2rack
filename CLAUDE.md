@@ -33,6 +33,7 @@ Full plan & architecture: `docs/PLAN.md` (8 milestones).
 - All transfers stream in Rust directly disk <-> R2; no server in between.
 - Download destinations are picked by the Rust command `pick_destination` (native dialog); `enqueue_download` rejects any `dest` not picked there. Don't re-add `dialog:` permissions to JS.
 - Upload sources never come from JS: only paths from `pick_upload_sources` or a native window drop are stored in Rust (`Transfers::add_sources`), and the webview gets a token plus names.
+- The MCP guide lives in `docs/MCP.md`; `site/mcp.html` is generated from it with `pnpm site:mcp` (`scripts/site-mcp.mjs`, react-markdown). Edit the Markdown, regenerate, commit both. Site CSS is shared in `site/style.css`.
 - Opener is scoped to github.com, trakteer.id, developers.cloudflare.com in `capabilities/default.json`; add a URL there before linking to a new site.
 - Transfer robustness (audit 2026-12): per-chunk 30 s stall timeout + cancel polling (`next_chunk`/`until_canceled`), ZIP entries resume via ranged GET + If-Match, local paths de-duplicated case-insensitively (`paths::make_unique`), Windows reserved names prefixed `_`, `.part` files random-named + `create_new`. Selection downloads are always wrapped in a folder. Keychain is read only on client-cache miss.
 - List operations are R2 Class A ops — avoid aggressive auto-refresh.
