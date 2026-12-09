@@ -252,6 +252,8 @@ Other components:
 
 - `McpCard` (`src/components/McpCard.tsx`, on About under the app card): title "AI assistants (MCP)", one paragraph saying what an assistant can and can't do, and a secondary "Turn on"/"Turn off" button on the right. When on: one row per installed client (name, status line in `ok-ink` / `fg-3` / `danger-ink`, and Connect or Update as a small secondary button, Remove as ghost); after Connect the status says what to restart. Clients that aren't installed are named in one muted line. A closed "Set up another client by hand" disclosure holds the generic JSON snippet with a copy icon button. A one-line note about the 50-listing limit ends the card
 
+- Transfers rows: the action column is a fixed 176px so progress bars line up. Running or queued jobs that can be resumed show Pause (ghost) and Cancel (ghost); paused jobs show Resume (secondary) and Cancel, plus one muted line saying what Resume does; failed jobs that can be resumed show Retry (secondary), which redoes only the failed files. `paused` uses the idle tone and a muted dot
+
 Page-level pieces:
 - `PageHeader`: draggable 52px toolbar with the title and at most one primary action
 - `NetworkBanner`: shows itself when offline or unstable
