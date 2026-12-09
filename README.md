@@ -36,6 +36,7 @@ Available now:
 - Download a single file, a whole folder (kept in sync: unchanged files are skipped), or many files as one ZIP
 - Upload files or whole folders with the Upload button or by dragging them onto the window. Large files go up in parts, and r2rack asks before replacing objects that already exist
 - Copy or move files and folders to another folder, bucket or account. Inside one account R2 copies on its side; between accounts the data streams through your computer
+- Rename files and folders, and delete them after a confirmation that shows how many files and how much data will go
 - A background transfer queue with progress, retries, resume for ZIP entries, and cancel
 - Storage per bucket and operations this month for each account, compared with that account's free tier (needs an optional analytics token, see below)
 - Light and dark themes
@@ -107,6 +108,7 @@ Create a token in the Cloudflare dashboard under **R2 → Manage R2 API Tokens**
 - **Admin Read & Write** lets r2rack list every bucket in the account and upload. **Admin Read** is enough if you only browse and download.
 - A token scoped to specific buckets can't list buckets. Enter the bucket names manually when you add the account. Give it **Object Read & Write** to upload.
 - Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so its token needs write access there too.
+- Rename and delete need write access (**Object Read & Write** or **Admin Read & Write**). Deletes are free on R2. A rename is a copy inside R2 plus a delete, so renaming a folder costs one Class A operation per file in it.
 
 ### Analytics token (optional)
 

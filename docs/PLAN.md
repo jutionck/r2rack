@@ -56,6 +56,10 @@ src/ (React)
 7. **Done.** Usage dashboard from Cloudflare GraphQL Analytics: storage per bucket and Class A/B operations this month, per account, with an optional analytics token.
 8. **Done.** Release: README (English only, by decision), ToS disclaimer, MIT license, Tauri updater, GitHub Releases. v0.1.0 and v0.2.0 are on GitHub Releases with installers for all three systems, English README with install guide and screenshots, disclaimer and MIT license. Updater done: tauri-plugin-updater with the GitHub `latest.json` feed, signed with a free minisign key (secrets in CI, update bundles only on tag builds), one quiet check at startup plus "Check for updates" on About. Code signing: decided not to pay for it (Apple Developer $99/year, Windows certificate); the README documents the Gatekeeper and SmartScreen steps instead.
 
+## After the eight milestones (v0.3.0 and later)
+- **Done.** Delete files and folders (confirmation with file count and size; one free DeleteObject per key, folder markers last) and rename (copy inside R2 + delete, refuses a taken name, a folder with several files asks first). Move and rename also clean up empty folder markers.
+- Next ideas: share links (presigned URLs), create and delete buckets, a transfer queue that survives restarts, search across a bucket. Small items are tracked as `good first issue` on GitHub.
+
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
 - **Manual end-to-end** on real R2: two test Cloudflare accounts, each with one bucket holding nested folders, a file over 100 MB and about 1,000 small files. Check that:
