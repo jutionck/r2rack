@@ -40,7 +40,7 @@ const IGNORED: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 /// HEAD requests in flight while checking which keys already exist.
 const HEAD_CONCURRENCY: usize = 8;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UpEntry {
     pub path: PathBuf,
     pub key: String,
@@ -213,7 +213,10 @@ pub async fn run(
                 return;
             }
             match upload_one(&ctx, &client, &part_slots, &bucket, &e).await {
-                Ok(()) => ctx.update(|j| j.files_done += 1),
+                Ok(()) => {
+                    ctx.update(|j| j.files_done += 1);
+                    ctx.item_done(&e.key);
+                }
                 Err(Fail::Canceled) => {}
                 Err(Fail::Retryable(m) | Fail::Fatal(m)) => ctx.fail(format!("{}: {m}", e.key)),
             }

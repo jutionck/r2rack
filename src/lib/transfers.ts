@@ -82,6 +82,26 @@ export async function cancelJob(id: string) {
   }
 }
 
+export async function pauseJob(id: string) {
+  try {
+    await api.pauseTransfer(id);
+  } catch (e) {
+    const cur = jobs.get(id);
+    if (cur) jobs.set(id, { ...cur, cancelError: `Could not pause: ${String(e)}` });
+    publish();
+  }
+}
+
+export async function resumeJob(id: string) {
+  try {
+    upsertJob(await api.resumeTransfer(id));
+  } catch (e) {
+    const cur = jobs.get(id);
+    if (cur) jobs.set(id, { ...cur, cancelError: `Could not resume: ${String(e)}` });
+    publish();
+  }
+}
+
 let started = false;
 export async function initTransfers() {
   if (started) return;
@@ -113,9 +133,9 @@ export function useTransfers(): JobView[] {
   return useSyncExternalStore(subscribe, () => snapshot);
 }
 
-/** Number of unfinished jobs; components using it re-render only when the count changes. */
+/** Number of jobs running or waiting (not paused); re-renders only when the count changes. */
 export function useActiveCount(): number {
-  return useSyncExternalStore(subscribe, () => snapshot.filter((j) => !isFinished(j)).length);
+  return useSyncExternalStore(subscribe, () => snapshot.filter((j) => !isFinished(j) && j.status !== "paused").length);
 }
 
 export function useJob(id: string | null): JobView | undefined {

@@ -51,7 +51,7 @@ export default function FileDetail({
   const [dlError, setDlError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const job = useJob(jobId);
-  const active = job && !["done", "error", "canceled"].includes(job.status);
+  const active = job && !["done", "error", "canceled", "paused"].includes(job.status);
 
   useEffect(() => {
     api
@@ -147,6 +147,7 @@ export default function FileDetail({
           )}
           {(dlError || job?.status === "error") && <Notice tone="error">{dlError ?? job?.error}</Notice>}
           {job?.status === "canceled" && <Notice>Download canceled</Notice>}
+          {job?.status === "paused" && <Notice>Download paused. Resume it in Transfers</Notice>}
           {job?.cancelError && <Notice tone="error">{job.cancelError}</Notice>}
         </div>
 

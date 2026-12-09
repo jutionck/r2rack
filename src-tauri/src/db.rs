@@ -21,6 +21,19 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE accounts ADD COLUMN has_analytics INTEGER NOT NULL DEFAULT 0;",
     // v3: app settings (e.g. whether AI assistants may use the MCP server). No secrets.
     "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+    // v4: the transfer queue survives restarts. `job` is a JSON snapshot, `spec` the work
+    // to resume (local paths and keys, never secrets); `job_done` lists finished items.
+    "CREATE TABLE jobs (
+        id         TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        job        TEXT NOT NULL,
+        spec       TEXT
+    );
+    CREATE TABLE job_done (
+        job_id TEXT NOT NULL,
+        key    TEXT NOT NULL,
+        PRIMARY KEY (job_id, key)
+    ) WITHOUT ROWID;",
 ];
 
 /// Setting key: AI assistants may read accounts through `r2rack mcp`.

@@ -30,7 +30,7 @@ const COPY_PART_SIZE: u64 = 512 << 20;
 /// Ranged re-GETs allowed per object when the source connection drops.
 const SOURCE_RESUMES: u32 = 5;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CopyEntry {
     pub src_key: String,
     pub dst_key: String,
@@ -53,7 +53,7 @@ pub struct Listing {
 
 /// Folder markers to fix up after a move or rename: without this an empty marker
 /// stays behind and the old folder keeps showing up.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Markers {
     /// Destination markers to create (rename of a folder that has a marker).
     pub create: Vec<String>,
@@ -235,6 +235,7 @@ pub async fn run(
                 }
             }
             ctx.update(|j| j.files_done += 1);
+            ctx.item_done(&e.src_key);
         });
         while set.try_join_next().is_some() {}
     }

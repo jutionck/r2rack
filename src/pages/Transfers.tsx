@@ -9,7 +9,9 @@ import {
   FileArchive,
   FolderDown,
   FolderOpen,
+  Pause,
   PencilLine,
+  Play,
   Trash2,
   Upload,
   X,
@@ -18,11 +20,12 @@ import PageHeader from "../components/PageHeader";
 import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
 import { type TransferMode, type TransferStatus } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
-import { cancelJob, clearFinished, isFinished, useTransfers, type JobView } from "../lib/transfers";
+import { cancelJob, clearFinished, isFinished, pauseJob, resumeJob, useTransfers, type JobView } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
 
 const STATUS: Record<TransferStatus, { label: string; dot: string }> = {
   queued: { label: "Queued", dot: "bg-fg-3/50" },
+  paused: { label: "Paused", dot: "bg-fg-3/50" },
   listing: { label: "Listing files", dot: "bg-brand" },
   running: { label: "Downloading", dot: "bg-brand" },
   done: { label: "Done", dot: "bg-ok" },
@@ -109,7 +112,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
   const ratio = job.bytesTotal ? job.bytesDone / job.bytesTotal : finished ? 1 : 0;
   const processed = job.filesDone + job.filesSkipped + job.filesFailed;
   const eta = job.speed > 0 ? formatEta((job.bytesTotal - job.bytesDone) / job.speed) : "";
-  const tone = job.status === "error" ? "danger" : job.status === "done" ? "ok" : job.status === "canceled" ? "idle" : "brand";
+  const tone = job.status === "error" ? "danger" : job.status === "done" ? "ok" : job.status === "canceled" || job.status === "paused" ? "idle" : "brand";
 
   return (
     <li className="px-5 py-4">
@@ -164,6 +167,15 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
             </>
           )}
 
+          {job.status === "paused" && (
+            <p className="mt-2 text-xs text-fg-3">
+              {job.mode === "zip" || job.mode === "file"
+                ? "Resume starts this download again"
+                : job.mode === "folder"
+                  ? "Resume skips files that are already on your disk"
+                  : "Resume continues with the files that aren't done yet"}
+            </p>
+          )}
           {job.error && <p className="mt-2 text-xs text-danger-ink">{job.error}</p>}
           {job.cancelError && <p className="mt-2 text-xs text-danger-ink">{job.cancelError}</p>}
           {job.failures.length > 0 && (
@@ -195,7 +207,17 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
           )}
         </div>
 
-        <div className="flex w-28 shrink-0 items-center justify-end gap-1">
+        <div className="flex w-44 shrink-0 items-center justify-end gap-1">
+          {job.resumable && !job.canceling && ["queued", "listing", "running"].includes(job.status) && (
+            <Button size="sm" variant="ghost" icon={<Pause size={14} />} onClick={() => pauseJob(job.id)}>
+              Pause
+            </Button>
+          )}
+          {job.resumable && (job.status === "paused" || job.status === "error") && (
+            <Button size="sm" icon={<Play size={14} />} onClick={() => resumeJob(job.id)}>
+              {job.status === "paused" ? "Resume" : "Retry"}
+            </Button>
+          )}
           {!finished && (
             <Button
               size="sm"

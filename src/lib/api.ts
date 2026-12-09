@@ -123,7 +123,7 @@ export interface TextPreview {
 }
 
 export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move" | "rename" | "delete";
-export type TransferStatus = "queued" | "listing" | "running" | "done" | "error" | "canceled";
+export type TransferStatus = "queued" | "paused" | "listing" | "running" | "done" | "error" | "canceled";
 
 export interface Job {
   id: string;
@@ -148,6 +148,8 @@ export interface Job {
   finishedAt: number | null;
   /** Where an upload, copy or move writes to. */
   target: Target | null;
+  /** Saved, so it can be paused, resumed after a restart, or retried. */
+  resumable: boolean;
 }
 
 export interface Target {
@@ -254,6 +256,9 @@ export const api = {
   enqueueDownload: (req: DownloadRequest) => invoke<Job>("enqueue_download", { req }),
   listTransfers: () => invoke<Job[]>("list_transfers"),
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
+  pauseTransfer: (id: string) => invoke<void>("pause_transfer", { id }),
+  /** Continues a paused job or retries a failed one; finished items are skipped. */
+  resumeTransfer: (id: string) => invoke<Job>("resume_transfer", { id }),
   clearTransfers: () => invoke<void>("clear_transfers"),
   /** Native file or folder dialog in Rust; returns a token, not paths. */
   pickUploadSources: (folder: boolean) => invoke<SourceSet | null>("pick_upload_sources", { folder }),

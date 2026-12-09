@@ -45,6 +45,7 @@ pub fn run() {
             if mcp_on {
                 std::thread::spawn(mcp_clients::refresh_outdated);
             }
+            transfer::restore(app.handle())?;
             transfer::spawn_ticker(app.handle().clone());
             Ok(())
         })
@@ -75,6 +76,8 @@ pub fn run() {
             transfer::enqueue_download,
             transfer::list_transfers,
             transfer::cancel_transfer,
+            transfer::pause_transfer,
+            transfer::resume_transfer,
             transfer::clear_transfers,
             transfer::pick_upload_sources,
             transfer::plan_upload,

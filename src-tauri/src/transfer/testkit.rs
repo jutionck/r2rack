@@ -242,11 +242,15 @@ pub fn ctx() -> Arc<JobCtx> {
         created_at: 0,
         finished_at: None,
         target: None,
+        resumable: false,
     };
     Arc::new(JobCtx {
         id: "t".into(),
         job: Mutex::new(job),
         cancel: AtomicBool::new(false),
+        paused: AtomicBool::new(false),
         dirty: AtomicBool::new(false),
+        unsaved: AtomicBool::new(false),
+        journal: None,
     })
 }

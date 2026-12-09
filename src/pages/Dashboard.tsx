@@ -117,7 +117,7 @@ export default function Dashboard() {
                   {jobs.slice(0, 4).map((j) => {
                     const ratio = j.bytesTotal ? j.bytesDone / j.bytesTotal : isFinished(j) ? 1 : 0;
                     const tone =
-                      j.status === "error" ? "danger" : j.status === "done" ? "ok" : j.status === "canceled" ? "idle" : "brand";
+                      j.status === "error" ? "danger" : j.status === "done" ? "ok" : j.status === "canceled" || j.status === "paused" ? "idle" : "brand";
                     return (
                       <li key={j.id} className="grid grid-cols-[minmax(0,1fr)_200px_96px] items-center gap-6 px-5 py-3">
                         <div className="min-w-0">
@@ -142,6 +142,8 @@ export default function Dashboard() {
                               ? "Canceled"
                               : j.status === "queued"
                                 ? "Queued"
+                                : j.status === "paused"
+                                  ? "Paused"
                                 : `${Math.round(ratio * 100)}%`}
                         </span>
                       </li>

@@ -11,7 +11,7 @@ use super::JobCtx;
 use super::download::{Fail, with_retry};
 use super::upload::call;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DelEntry {
     pub key: String,
     pub size: u64,
@@ -32,10 +32,13 @@ pub async fn run(ctx: &Arc<JobCtx>, client: &Client, bucket: &str, file_slots: A
             }
             let done = with_retry(&ctx, || call(&ctx, client.delete_object().bucket(&bucket).key(&e.key).send())).await;
             match done {
-                Ok(_) => ctx.update(|j| {
-                    j.files_done += 1;
-                    j.bytes_done += e.size;
-                }),
+                Ok(_) => {
+                    ctx.update(|j| {
+                        j.files_done += 1;
+                        j.bytes_done += e.size;
+                    });
+                    ctx.item_done(&e.key);
+                }
                 Err(Fail::Canceled) => {}
                 Err(Fail::Retryable(m) | Fail::Fatal(m)) => ctx.fail(format!("{}: {m}", e.key)),
             }

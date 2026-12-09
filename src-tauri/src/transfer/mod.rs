@@ -4,6 +4,7 @@
 pub mod copy;
 pub mod delete;
 pub mod download;
+pub mod journal;
 pub mod paths;
 #[cfg(test)]
 mod testkit;
@@ -19,6 +20,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use journal::{Msg, Spec};
 
 use crate::accounts::account_client;
 use crate::error::{AppError, AppResult};
@@ -50,10 +54,12 @@ pub enum Mode {
     Delete,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     Queued,
+    /// Stopped by the user or by the app closing; `resume_transfer` continues it.
+    Paused,
     Listing,
     Running,
     Done,
@@ -67,7 +73,7 @@ impl Status {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: String,
@@ -92,9 +98,12 @@ pub struct Job {
     pub finished_at: Option<i64>,
     /// Where an upload, copy or move writes to.
     pub target: Option<Target>,
+    /// Its work is saved, so it can be resumed after a pause, a failure or a restart.
+    #[serde(default)]
+    pub resumable: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
     pub account_id: String,
@@ -108,13 +117,34 @@ pub struct JobCtx {
     id: String,
     job: Mutex<Job>,
     pub cancel: AtomicBool,
+    /// Set with `cancel` when the user pauses: the job ends as `Paused`, not `Canceled`.
+    paused: AtomicBool,
+    /// Changed since the last `transfer-update` event.
     dirty: AtomicBool,
+    /// Changed since the snapshot was last saved.
+    unsaved: AtomicBool,
+    journal: Option<UnboundedSender<Msg>>,
 }
 
 impl JobCtx {
     pub fn update(&self, f: impl FnOnce(&mut Job)) {
         f(&mut self.job.lock().unwrap());
         self.dirty.store(true, Ordering::Relaxed);
+        self.unsaved.store(true, Ordering::Relaxed);
+    }
+
+    /// One item finished; a resumed job skips it.
+    pub fn item_done(&self, key: &str) {
+        if let Some(tx) = &self.journal {
+            let _ = tx.send(Msg::Done(self.id.clone(), key.to_string()));
+        }
+    }
+
+    fn persist(&self) {
+        if let Some(tx) = &self.journal {
+            self.unsaved.store(false, Ordering::Relaxed);
+            let _ = tx.send(Msg::Job(Box::new(self.snapshot())));
+        }
     }
 
     pub fn snapshot(&self) -> Job {
@@ -151,27 +181,8 @@ struct Plan {
     label: String,
     /// Destination keys that already exist.
     existing: HashSet<String>,
-    work: Work,
-}
-
-enum Work {
-    Upload {
-        account_id: String,
-        bucket: String,
-        prefix: String,
-        entries: Vec<upload::UpEntry>,
-    },
-    Copy {
-        req: CopyRequest,
-        entries: Vec<copy::CopyEntry>,
-        markers: copy::Markers,
-    },
-    Delete {
-        account_id: String,
-        bucket: String,
-        prefix: String,
-        entries: Vec<delete::DelEntry>,
-    },
+    /// Upload, Copy or Delete; never Download.
+    work: Spec,
 }
 
 pub struct Transfers {
@@ -186,11 +197,17 @@ pub struct Transfers {
     picked: Mutex<HashSet<String>>,
     job_slots: Arc<Semaphore>,
     pub file_slots: Arc<Semaphore>,
+    journal: UnboundedSender<Msg>,
+    /// Taken once by `journal::spawn_writer`.
+    journal_rx: Mutex<Option<UnboundedReceiver<Msg>>>,
 }
 
 impl Default for Transfers {
     fn default() -> Self {
+        let (journal, rx) = unbounded_channel();
         Self {
+            journal,
+            journal_rx: Mutex::new(Some(rx)),
             jobs: Mutex::new(Vec::new()),
             sources: Mutex::new(Vec::new()),
             plans: Mutex::new(Vec::new()),
@@ -209,12 +226,47 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Emits snapshots of changed jobs every 250 ms. Started once from `setup`.
+/// Load saved jobs and start the journal writer. Called once from `setup`, after the
+/// database is managed.
+pub fn restore(app: &AppHandle) -> AppResult<()> {
+    let state = app.state::<Transfers>();
+    let jobs = journal::restore(&app.state::<crate::accounts::AppState>().db.lock().unwrap())?;
+    {
+        let mut list = state.jobs.lock().unwrap();
+        for job in jobs {
+            list.push(Arc::new(JobCtx {
+                id: job.id.clone(),
+                job: Mutex::new(job),
+                cancel: AtomicBool::new(false),
+                paused: AtomicBool::new(false),
+                dirty: AtomicBool::new(false),
+                unsaved: AtomicBool::new(false),
+                journal: Some(state.journal.clone()),
+            }));
+        }
+    }
+    if let Some(rx) = state.journal_rx.lock().unwrap().take() {
+        journal::spawn_writer(app.clone(), rx);
+    }
+    Ok(())
+}
+
+/// Emits snapshots of changed jobs every 250 ms and saves them every 2 s. Started
+/// once from `setup`.
 pub fn spawn_ticker(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        let mut tick: u32 = 0;
         loop {
             tokio::time::sleep(Duration::from_millis(250)).await;
+            tick = tick.wrapping_add(1);
             let state = app.state::<Transfers>();
+            if tick.is_multiple_of(8) {
+                for c in state.jobs.lock().unwrap().iter() {
+                    if c.unsaved.load(Ordering::Relaxed) {
+                        c.persist();
+                    }
+                }
+            }
             let dirty: Vec<Job> = state
                 .jobs
                 .lock()
@@ -231,7 +283,7 @@ pub fn spawn_ticker(app: AppHandle) {
 }
 
 /// What to download. Keys/prefixes are relative to the bucket root.
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadRequest {
     pub account_id: String,
@@ -310,23 +362,134 @@ pub async fn enqueue_download(
     if !transfers.picked.lock().unwrap().remove(&req.dest) {
         return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
     }
-    let (acc, client) = account_client(app.clone(), req.account_id.clone()).await?;
+    let label = req.label.clone();
+    start(&app, &transfers, Spec::Download { req }, label, 0, 0).await
+}
 
-    let job = new_job(req.mode, req.label.clone(), &acc, req.bucket.clone(), req.dest.clone());
-    let ctx = register(&transfers, &job);
+/// Accounts and clients a spec needs: the source, and for a copy the destination.
+struct Resolved {
+    acc: crate::accounts::Account,
+    client: aws_sdk_s3::Client,
+    dst: Option<(crate::accounts::Account, aws_sdk_s3::Client)>,
+}
 
+async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
+    let (src, dst) = match spec {
+        Spec::Download { req } => (req.account_id.clone(), None),
+        Spec::Upload { account_id, .. } | Spec::Delete { account_id, .. } => (account_id.clone(), None),
+        Spec::Copy { req, .. } => (req.src_account_id.clone(), Some(req.dst_account_id.clone())),
+    };
+    let (acc, client) = account_client(app.clone(), src).await?;
+    let dst = match dst {
+        Some(id) => Some(account_client(app.clone(), id).await?),
+        None => None,
+    };
+    Ok(Resolved { acc, client, dst })
+}
+
+/// The job row for a new spec. `files_total` counts skipped files too.
+fn job_for(spec: &Spec, r: &Resolved, label: String, files_total: u64, files_skipped: u64) -> Job {
+    let target = |acc: &crate::accounts::Account, bucket: &str, prefix: &str| Target {
+        account_id: acc.id.clone(),
+        account_name: acc.name.clone(),
+        bucket: bucket.to_string(),
+        prefix: prefix.to_string(),
+    };
+    let mut job = match spec {
+        Spec::Download { req } => new_job(req.mode, label, &r.acc, req.bucket.clone(), req.dest.clone()),
+        Spec::Upload { bucket, prefix, entries, .. } => {
+            let mut j = new_job(Mode::Upload, label, &r.acc, bucket.clone(), format!("{bucket}/{prefix}"));
+            j.bytes_total = entries.iter().map(|e| e.size).sum();
+            j.target = Some(target(&r.acc, bucket, prefix));
+            j
+        }
+        Spec::Copy { req, entries, .. } => {
+            let dst = r.dst.as_ref().map_or(&r.acc, |(a, _)| a);
+            let dest = format!("{}/{}", req.dst_bucket, req.dst_prefix);
+            let mut j = new_job(req.mode, label, &r.acc, req.src_bucket.clone(), dest);
+            j.bytes_total = entries.iter().map(|e| e.size).sum();
+            j.target = Some(target(dst, &req.dst_bucket, &req.dst_prefix));
+            j
+        }
+        Spec::Delete { bucket, prefix, entries, .. } => {
+            let mut j = new_job(Mode::Delete, label, &r.acc, bucket.clone(), format!("{bucket}/{prefix}"));
+            j.bytes_total = entries.iter().map(|e| e.size).sum();
+            j.target = Some(target(&r.acc, bucket, prefix));
+            j
+        }
+    };
+    job.files_total = files_total;
+    job.files_skipped = files_skipped;
+    job.resumable = true;
+    job
+}
+
+/// Save a new job with its work and start it.
+async fn start(
+    app: &AppHandle,
+    transfers: &Transfers,
+    spec: Spec,
+    label: String,
+    files_total: u64,
+    files_skipped: u64,
+) -> AppResult<Job> {
+    let r = resolve(app, &spec).await?;
+    let job = job_for(&spec, &r, label, files_total, files_skipped);
+    let ctx = register(transfers, &job);
+    let json = serde_json::to_string(&spec).map_err(|e| AppError::Other(e.to_string()))?;
+    let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
+    launch(transfers, ctx, spec, r, HashSet::new());
+    Ok(job)
+}
+
+/// Run a job in the background, skipping items in `done` (a resumed job).
+fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done: HashSet<String>) {
     let job_slots = transfers.job_slots.clone();
     let file_slots = transfers.file_slots.clone();
+    let part_slots = transfers.part_slots.clone();
     tauri::async_runtime::spawn(async move {
         let _slot = job_slots.acquire_owned().await;
         if ctx.canceled() {
-            return; // already marked canceled by cancel_transfer
+            return; // already marked by cancel_transfer or pause_transfer
         }
-        let result = download::run(&ctx, &client, file_slots, &req).await;
-        finish(&ctx, result, "download");
+        match spec {
+            Spec::Download { req } => {
+                let result = download::run(&ctx, &r.client, file_slots, &req).await;
+                finish(&ctx, result, "download");
+            }
+            Spec::Upload { bucket, entries, .. } => {
+                let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
+                ctx.update(|j| j.status = Status::Running);
+                upload::run(&ctx, &r.client, file_slots, part_slots, &bucket, entries).await;
+                finish(&ctx, Ok(()), "upload");
+            }
+            Spec::Copy { req, entries, markers } => {
+                let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.src_key)).collect();
+                let (dst_acc, dst_client) = r.dst.unwrap_or((r.acc.clone(), r.client.clone()));
+                let same_account = r.acc.id == dst_acc.id;
+                let src = Arc::new(copy::Side { client: r.client, bucket: req.src_bucket });
+                let dst = Arc::new(copy::Side { client: dst_client, bucket: req.dst_bucket });
+                let verb = match req.mode {
+                    Mode::Move => "move",
+                    Mode::Rename => "rename",
+                    _ => "copy",
+                };
+                let delete_source = matches!(req.mode, Mode::Move | Mode::Rename);
+                ctx.update(|j| j.status = Status::Running);
+                copy::run(&ctx, src.clone(), dst.clone(), same_account, delete_source, file_slots, part_slots, entries).await;
+                if !ctx.canceled() && ctx.snapshot().files_failed == 0 && !markers.is_empty() {
+                    copy::apply_markers(&ctx, &src, &dst, markers).await;
+                }
+                finish(&ctx, Ok(()), verb);
+            }
+            Spec::Delete { bucket, entries, .. } => {
+                let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
+                ctx.update(|j| j.status = Status::Running);
+                delete::run(&ctx, &r.client, &bucket, file_slots, entries).await;
+                finish(&ctx, Ok(()), "delete");
+            }
+        }
     });
-
-    Ok(job)
 }
 
 fn new_job(mode: Mode, label: String, acc: &crate::accounts::Account, bucket: String, dest: String) -> Job {
@@ -351,6 +514,7 @@ fn new_job(mode: Mode, label: String, acc: &crate::accounts::Account, bucket: St
         created_at: now_ms(),
         finished_at: None,
         target: None,
+        resumable: false,
     }
 }
 
@@ -359,7 +523,10 @@ fn register(transfers: &Transfers, job: &Job) -> Arc<JobCtx> {
         id: job.id.clone(),
         job: Mutex::new(job.clone()),
         cancel: AtomicBool::new(false),
+        paused: AtomicBool::new(false),
         dirty: AtomicBool::new(true),
+        unsaved: AtomicBool::new(false),
+        journal: Some(transfers.journal.clone()),
     });
     transfers.jobs.lock().unwrap().push(ctx.clone());
     ctx
@@ -370,6 +537,10 @@ fn finish(ctx: &JobCtx, result: AppResult<()>, verb: &str) {
     ctx.update(|j| {
         j.finished_at = Some(now_ms());
         j.status = match &result {
+            _ if ctx.paused.load(Ordering::Relaxed) => {
+                j.finished_at = None;
+                Status::Paused
+            }
             _ if ctx.canceled() => Status::Canceled,
             Err(e) => {
                 j.error = Some(e.to_string());
@@ -382,6 +553,7 @@ fn finish(ctx: &JobCtx, result: AppResult<()>, verb: &str) {
             Ok(()) => Status::Done,
         };
     });
+    ctx.persist();
 }
 
 /// Local items chosen for an upload. Only names go to the webview, never full paths.
@@ -538,7 +710,7 @@ pub async fn plan_upload(
             id: summary.id.clone(),
             label,
             existing,
-            work: Work::Upload {
+            work: Spec::Upload {
                 account_id,
                 bucket,
                 prefix,
@@ -550,7 +722,7 @@ pub async fn plan_upload(
 }
 
 /// Copy or move objects, possibly to another account.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyRequest {
     pub mode: Mode,
@@ -598,7 +770,7 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
             id: summary.id.clone(),
             label: req.label.clone(),
             existing,
-            work: Work::Copy {
+            work: Spec::Copy {
                 markers: copy::Markers {
                     create: Vec::new(),
                     delete: if req.mode == Mode::Move { listing.markers } else { Vec::new() },
@@ -629,117 +801,33 @@ pub async fn start_plan(
         plans.remove(i)
     };
     let keep = |key: &str| replace || !plan.existing.contains(key);
-    let job_slots = transfers.job_slots.clone();
-    let file_slots = transfers.file_slots.clone();
-    let part_slots = transfers.part_slots.clone();
-
-    match plan.work {
-        Work::Upload {
-            account_id,
-            bucket,
-            prefix,
-            entries,
-        } => {
-            let (acc, client) = account_client(app.clone(), account_id).await?;
+    // Only what will really run is saved, so a resumed job never redoes a skipped key.
+    let (spec, total, kept) = match plan.work {
+        Spec::Upload { account_id, bucket, prefix, entries } => {
             let total = entries.len() as u64;
             let entries: Vec<upload::UpEntry> = entries.into_iter().filter(|e| keep(&e.key)).collect();
             if entries.is_empty() {
                 return Err(AppError::Invalid("Nothing to upload".into()));
             }
-            let mut job = new_job(Mode::Upload, plan.label, &acc, bucket.clone(), format!("{bucket}/{prefix}"));
-            job.files_total = total;
-            job.files_skipped = total - entries.len() as u64;
-            job.bytes_total = entries.iter().map(|e| e.size).sum();
-            job.target = Some(Target {
-                account_id: acc.id.clone(),
-                account_name: acc.name.clone(),
-                bucket: bucket.clone(),
-                prefix,
-            });
-            let ctx = register(&transfers, &job);
-            tauri::async_runtime::spawn(async move {
-                let _slot = job_slots.acquire_owned().await;
-                if ctx.canceled() {
-                    return;
-                }
-                ctx.update(|j| j.status = Status::Running);
-                upload::run(&ctx, &client, file_slots, part_slots, &bucket, entries).await;
-                finish(&ctx, Ok(()), "upload");
-            });
-            Ok(job)
+            let kept = entries.len() as u64;
+            (Spec::Upload { account_id, bucket, prefix, entries }, total, kept)
         }
-        Work::Copy { req, entries, markers } => {
-            let (src_acc, src) = account_client(app.clone(), req.src_account_id.clone()).await?;
-            let (dst_acc, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
+        Spec::Copy { req, entries, markers } => {
             let total = entries.len() as u64;
             let entries: Vec<copy::CopyEntry> = entries.into_iter().filter(|e| keep(&e.dst_key)).collect();
             if entries.is_empty() && markers.is_empty() {
                 return Err(AppError::Invalid("Nothing to copy".into()));
             }
-            let dest = format!("{}/{}", req.dst_bucket, req.dst_prefix);
-            let mut job = new_job(req.mode, plan.label, &src_acc, req.src_bucket.clone(), dest);
-            job.files_total = total;
-            job.files_skipped = total - entries.len() as u64;
-            job.bytes_total = entries.iter().map(|e| e.size).sum();
-            job.target = Some(Target {
-                account_id: dst_acc.id.clone(),
-                account_name: dst_acc.name.clone(),
-                bucket: req.dst_bucket.clone(),
-                prefix: req.dst_prefix.clone(),
-            });
-            let ctx = register(&transfers, &job);
-            let same_account = src_acc.id == dst_acc.id;
-            let src = Arc::new(copy::Side { client: src, bucket: req.src_bucket });
-            let dst = Arc::new(copy::Side { client: dst, bucket: req.dst_bucket });
-            let verb = match req.mode {
-                Mode::Move => "move",
-                Mode::Rename => "rename",
-                _ => "copy",
-            };
-            let delete_source = matches!(req.mode, Mode::Move | Mode::Rename);
-            tauri::async_runtime::spawn(async move {
-                let _slot = job_slots.acquire_owned().await;
-                if ctx.canceled() {
-                    return;
-                }
-                ctx.update(|j| j.status = Status::Running);
-                copy::run(&ctx, src.clone(), dst.clone(), same_account, delete_source, file_slots, part_slots, entries).await;
-                if !ctx.canceled() && ctx.snapshot().files_failed == 0 && !markers.is_empty() {
-                    copy::apply_markers(&ctx, &src, &dst, markers).await;
-                }
-                finish(&ctx, Ok(()), verb);
-            });
-            Ok(job)
+            let kept = entries.len() as u64;
+            (Spec::Copy { req, entries, markers }, total, kept)
         }
-        Work::Delete {
-            account_id,
-            bucket,
-            prefix,
-            entries,
-        } => {
-            let (acc, client) = account_client(app.clone(), account_id).await?;
-            let mut job = new_job(Mode::Delete, plan.label, &acc, bucket.clone(), format!("{bucket}/{prefix}"));
-            job.files_total = entries.len() as u64;
-            job.bytes_total = entries.iter().map(|e| e.size).sum();
-            job.target = Some(Target {
-                account_id: acc.id.clone(),
-                account_name: acc.name.clone(),
-                bucket: bucket.clone(),
-                prefix,
-            });
-            let ctx = register(&transfers, &job);
-            tauri::async_runtime::spawn(async move {
-                let _slot = job_slots.acquire_owned().await;
-                if ctx.canceled() {
-                    return;
-                }
-                ctx.update(|j| j.status = Status::Running);
-                delete::run(&ctx, &client, &bucket, file_slots, entries).await;
-                finish(&ctx, Ok(()), "delete");
-            });
-            Ok(job)
+        Spec::Delete { account_id, bucket, prefix, entries } => {
+            let total = entries.len() as u64;
+            (Spec::Delete { account_id, bucket, prefix, entries }, total, total)
         }
-    }
+        Spec::Download { .. } => return Err(AppError::Invalid("Not a plan".into())),
+    };
+    start(&app, &transfers, spec, plan.label, total, total - kept).await
 }
 
 /// List what a delete would remove. Folders are listed (Class A); the deletes themselves are free.
@@ -773,7 +861,7 @@ pub async fn plan_delete(
             id: summary.id.clone(),
             label,
             existing: HashSet::new(),
-            work: Work::Delete {
+            work: Spec::Delete {
                 account_id,
                 bucket,
                 prefix: base_prefix,
@@ -862,7 +950,7 @@ pub async fn plan_rename(
             id: summary.id.clone(),
             label: req.label.clone(),
             existing: HashSet::new(),
-            work: Work::Copy {
+            work: Spec::Copy {
                 req,
                 entries: listing.entries,
                 markers,
@@ -883,21 +971,113 @@ pub fn list_transfers(transfers: State<'_, Transfers>) -> Vec<Job> {
     transfers.jobs.lock().unwrap().iter().map(|c| c.snapshot()).collect()
 }
 
+fn find_job(transfers: &Transfers, id: &str) -> Option<Arc<JobCtx>> {
+    transfers.jobs.lock().unwrap().iter().find(|c| c.id == id).cloned()
+}
+
 #[tauri::command]
 pub fn cancel_transfer(transfers: State<'_, Transfers>, id: String) {
-    if let Some(c) = transfers.jobs.lock().unwrap().iter().find(|c| c.id == id) {
+    if let Some(c) = find_job(&transfers, &id) {
+        c.paused.store(false, Ordering::Relaxed);
         c.cancel.store(true, Ordering::Relaxed);
         c.update(|j| {
-            if j.status == Status::Queued {
+            // Nothing runs for these, so nothing else will mark them.
+            if matches!(j.status, Status::Queued | Status::Paused) {
                 j.status = Status::Canceled;
                 j.finished_at = Some(now_ms());
             }
         });
+        c.persist();
     }
+}
+
+/// Stop a job so it can be resumed later. Files already done stay done.
+#[tauri::command]
+pub fn pause_transfer(transfers: State<'_, Transfers>, id: String) {
+    if let Some(c) = find_job(&transfers, &id) {
+        if !c.snapshot().resumable || c.snapshot().status.finished() {
+            return;
+        }
+        c.paused.store(true, Ordering::Relaxed);
+        c.cancel.store(true, Ordering::Relaxed);
+        c.update(|j| {
+            if j.status == Status::Queued {
+                j.status = Status::Paused;
+            }
+        });
+        c.persist();
+    }
+}
+
+/// Continue a paused job, or retry the files that failed. Items already done are
+/// skipped; a download checks the disk again (folders skip synced files, a ZIP or a
+/// single file starts over).
+#[tauri::command]
+pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id: String) -> AppResult<Job> {
+    let c = find_job(&transfers, &id).ok_or(AppError::NotFound)?;
+    let job = c.snapshot();
+    let running = c.canceled() && !job.status.finished() && job.status != Status::Paused;
+    if !job.resumable || running || !matches!(job.status, Status::Paused | Status::Error) {
+        return Err(AppError::Invalid("This transfer can't be resumed".into()));
+    }
+    let (spec, done) = {
+        let app = app.clone();
+        let id = id.clone();
+        tokio::task::spawn_blocking(move || {
+            let state = app.state::<crate::accounts::AppState>();
+            let conn = state.db.lock().unwrap();
+            Ok::<_, AppError>((journal::load_spec(&conn, &id)?, journal::load_done(&conn, &id)?))
+        })
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))??
+    };
+    let spec = spec.ok_or_else(|| AppError::Invalid("This transfer can't be resumed".into()))?;
+    let r = resolve(&app, &spec).await?;
+
+    // Progress of what's already done; the rest is counted again as it runs.
+    let (files, bytes) = match &spec {
+        Spec::Download { .. } => (0, 0),
+        Spec::Upload { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
+        Spec::Copy { entries, .. } => done_of(entries.iter().map(|e| (&e.src_key, e.size)), &done),
+        Spec::Delete { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
+    };
+    let download = matches!(spec, Spec::Download { .. });
+    c.cancel.store(false, Ordering::Relaxed);
+    c.paused.store(false, Ordering::Relaxed);
+    c.update(|j| {
+        j.status = Status::Queued;
+        j.error = None;
+        j.failures.clear();
+        j.files_failed = 0;
+        j.finished_at = None;
+        j.files_done = files;
+        j.bytes_done = bytes;
+        if download {
+            j.files_total = 0;
+            j.files_skipped = 0;
+            j.bytes_total = 0;
+            j.bytes_skipped = 0;
+        }
+    });
+    c.persist();
+    launch(&transfers, c.clone(), spec, r, done);
+    Ok(c.snapshot())
+}
+
+fn done_of<'a>(items: impl Iterator<Item = (&'a String, u64)>, done: &HashSet<String>) -> (u64, u64) {
+    items.filter(|(k, _)| done.contains(*k)).fold((0, 0), |(n, b), (_, size)| (n + 1, b + size))
 }
 
 /// Remove finished jobs from the list (does not touch downloaded files).
 #[tauri::command]
 pub fn clear_transfers(transfers: State<'_, Transfers>) {
-    transfers.jobs.lock().unwrap().retain(|c| !c.snapshot().status.finished());
+    let mut removed = Vec::new();
+    transfers.jobs.lock().unwrap().retain(|c| {
+        let finished = c.snapshot().status.finished();
+        if finished {
+            removed.push(c.id.clone());
+        }
+        !finished
+    });
+    let _ = transfers.journal.send(Msg::Remove(removed));
 }

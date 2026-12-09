@@ -582,12 +582,16 @@ pub(super) mod tests {
             created_at: 0,
             finished_at: None,
             target: None,
+            resumable: false,
         };
         Arc::new(JobCtx {
             id: "t".into(),
             job: std::sync::Mutex::new(job),
             cancel: std::sync::atomic::AtomicBool::new(false),
+            paused: std::sync::atomic::AtomicBool::new(false),
             dirty: std::sync::atomic::AtomicBool::new(false),
+            unsaved: std::sync::atomic::AtomicBool::new(false),
+            journal: None,
         })
     }
 
