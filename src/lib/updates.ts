@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { getVersion } from "@tauri-apps/api/app";
+import { previousVersion } from "./releaseNotes";
 import { errorMessage } from "./api";
 
 export type UpdateState =
@@ -80,6 +82,11 @@ function friendly(message: string) {
   if (/network|connect|dns|timed out|timeout/i.test(message)) return "Can't reach GitHub to check for updates";
   return message;
 }
+
+/** Resolves to the new version once, on the first launch after an update; otherwise null. */
+export const justUpdated: Promise<string | null> = getVersion()
+  .then((v) => (previousVersion(v) ? v : null))
+  .catch(() => null);
 
 // One quiet check shortly after launch; never in the background after that.
 if (import.meta.env.PROD) setTimeout(() => checkForUpdates(true), 5_000);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Coffee, GitFork, RefreshCw, Star } from "lucide-react";
@@ -8,12 +8,16 @@ import { Button, cx } from "../components/ui";
 import { DEVELOPER, ISSUES_URL, REPO, REPO_URL, TRAKTEER_URL, useRepoStats } from "../lib/project";
 import { checkForUpdates, installUpdate, useUpdate } from "../lib/updates";
 
+// The markdown renderer is large; load it only when the notes are opened.
+const WhatsNew = lazy(() => import("../components/WhatsNew"));
+
 const n = (v: number) => v.toLocaleString("en-US");
 
 export default function About() {
   const [version, setVersion] = useState("");
   const stats = useRepoStats();
   const update = useUpdate();
+  const [notes, setNotes] = useState(false);
 
   useEffect(() => {
     getVersion().then(setVersion, () => {});
@@ -31,6 +35,14 @@ export default function About() {
               <h2 className="text-lg font-medium">r2rack</h2>
               <p className="font-mono text-xs text-fg-3">
                 {version && `Version ${version} · `}MIT license
+                {version && (
+                  <>
+                    {" · "}
+                    <button onClick={() => setNotes(true)} className="font-sans font-medium text-brand-ink hover:underline">
+                      What's new
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -135,6 +147,11 @@ export default function About() {
           </div>
         </div>
       </section>
+      {notes && version && (
+        <Suspense fallback={null}>
+          <WhatsNew version={version} onClose={() => setNotes(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
