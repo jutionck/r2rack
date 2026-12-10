@@ -1,6 +1,6 @@
 //! Download jobs from your own servers over SFTP: one file, or folders kept as folders.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,12 +12,12 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use super::download::{Fail, create_part, io_fail, part_path, until_canceled, with_retry};
-use super::{JobCtx, Mode, Status, paths};
+use super::{JobCtx, Mode, Status, paths, server_walk};
 use crate::error::{AppError, AppResult};
 use crate::servers::{Conn, Servers};
 
 /// A read that returns nothing for this long is treated as a dropped connection.
-const STALL: Duration = Duration::from_secs(30);
+pub(super) const STALL: Duration = Duration::from_secs(30);
 const CHUNK: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,64 +112,26 @@ pub async fn run(ctx: &Arc<JobCtx>, app: &AppHandle, file_slots: Arc<Semaphore>,
     }
 }
 
-/// Walk the selections into a flat file list. Links to files are followed; links to
-/// folders inside a selected folder are not (they can loop).
+/// Walk the selections into a flat file list with local path parts.
 async fn enumerate(ctx: &JobCtx, conn: &Conn, req: &ServerDownloadRequest) -> AppResult<Vec<Entry>> {
     let base = if req.base.ends_with('/') { req.base.clone() } else { format!("{}/", req.base) };
-    let mut seen = HashSet::new();
+    let found = server_walk::walk(conn, &req.selections, &|| ctx.canceled()).await?;
     let mut taken = HashSet::new();
     let mut out = Vec::new();
-    let mut push = |path: String, size: u64, mtime: Option<u32>| {
-        if !seen.insert(path.clone()) {
-            return;
-        }
+    for f in found.files {
         let parts = if req.mode == Mode::File {
             Vec::new()
         } else {
-            match paths::relative(&path, &base, req.wrap.as_deref()) {
+            match paths::relative(&f.path, &base, req.wrap.as_deref()) {
                 Some(p) => paths::make_unique(p, &mut taken),
-                None => return,
+                None => continue,
             }
         };
         ctx.update(|j| {
             j.files_total += 1;
-            j.bytes_total += size;
+            j.bytes_total += f.size;
         });
-        out.push(Entry { path, parts, size, mtime });
-    };
-    for sel in &req.selections {
-        if !sel.ends_with('/') {
-            let m = conn.sftp.metadata(sel.as_str()).await.map_err(|e| AppError::Other(format!("{sel}: {e}")))?;
-            push(sel.clone(), m.len(), m.mtime);
-            continue;
-        }
-        let top = sel.trim_end_matches('/');
-        let mut queue = VecDeque::from([if top.is_empty() { "/".to_string() } else { top.to_string() }]);
-        while let Some(dir) = queue.pop_front() {
-            if ctx.canceled() {
-                return Ok(out);
-            }
-            let read = conn.sftp.read_dir(dir.as_str()).await.map_err(|e| AppError::Other(format!("{dir}: {e}")))?;
-            for entry in read {
-                let name = entry.file_name().to_string();
-                if name == "." || name == ".." {
-                    continue;
-                }
-                let full = format!("{}/{name}", dir.trim_end_matches('/'));
-                let ty = entry.file_type();
-                if ty.is_dir() {
-                    queue.push_back(full);
-                } else if ty.is_file() {
-                    let m = entry.metadata();
-                    push(full, m.len(), m.mtime);
-                } else if ty.is_symlink()
-                    && let Ok(m) = conn.sftp.metadata(full.as_str()).await
-                    && m.is_regular()
-                {
-                    push(full, m.len(), m.mtime);
-                }
-            }
-        }
+        out.push(Entry { path: f.path, parts, size: f.size, mtime: f.mtime });
     }
     Ok(out)
 }
@@ -181,7 +143,7 @@ async fn same_file(path: &Path, e: &Entry) -> bool {
     meta.is_file() && meta.len() == e.size && e.mtime.is_some() && local == e.mtime.map(u64::from)
 }
 
-fn sftp_fail(e: impl std::fmt::Display) -> Fail {
+pub(super) fn sftp_fail(e: impl std::fmt::Display) -> Fail {
     let s = e.to_string();
     let low = s.to_lowercase();
     if low.contains("no such file") || low.contains("permission denied") {

@@ -9,6 +9,8 @@ pub mod journal;
 pub mod metadata;
 pub mod paths;
 pub mod server_download;
+pub mod server_upload;
+pub mod server_walk;
 #[cfg(test)]
 pub(crate) mod testkit;
 pub mod upload;
@@ -424,6 +426,12 @@ async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
         }
         Spec::Copy { req, .. } => (req.src_account_id.clone(), Some(req.dst_account_id.clone())),
         Spec::ServerDownload { .. } => return Err(AppError::Invalid("Not an R2 transfer".into())),
+        Spec::ServerUpload { req, .. } => {
+            // The job shows the server as its source; the client writes to the destination.
+            let dst = account_client(app.clone(), req.account_id.clone()).await?;
+            let acc = crate::servers::pseudo_account(app, &req.server_id)?;
+            return Ok(Resolved { acc, client: dst.1.clone(), dst: Some(dst) });
+        }
     };
     let (acc, client) = match spec {
         Spec::Copy { req: CopyRequest { src_external: Some(info), .. }, .. } => {
@@ -475,6 +483,14 @@ fn job_for(spec: &Spec, r: &Resolved, label: String, files_total: u64, files_ski
             j
         }
         Spec::ServerDownload { req } => new_job(req.mode, label, &r.acc, req.base.clone(), req.dest.clone()),
+        Spec::ServerUpload { req, entries, .. } => {
+            let dst = r.dst.as_ref().map_or(&r.acc, |(a, _)| a);
+            let dest = format!("{}/{}", req.bucket, req.prefix);
+            let mut j = new_job(req.mode, label, &r.acc, req.base.clone(), dest);
+            j.bytes_total = entries.iter().map(|e| e.size).sum();
+            j.target = Some(target(dst, &req.bucket, &req.prefix));
+            j
+        }
     };
     job.files_total = files_total;
     job.files_skipped = files_skipped;
@@ -512,7 +528,7 @@ async fn start(
     let ctx = register(transfers, &job);
     let json = serde_json::to_string(&spec).map_err(|e| AppError::Other(e.to_string()))?;
     let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
-    launch(transfers, ctx, spec, r, HashSet::new());
+    launch(app, transfers, ctx, spec, r, HashSet::new());
     Ok(job)
 }
 
@@ -533,7 +549,8 @@ fn launch_server(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec:
 }
 
 /// Run a job in the background, skipping items in `done` (a resumed job).
-fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done: HashSet<String>) {
+fn launch(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done: HashSet<String>) {
+    let app = app.clone();
     let job_slots = transfers.job_slots.clone();
     let file_slots = transfers.file_slots.clone();
     let part_slots = transfers.part_slots.clone();
@@ -605,6 +622,22 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                 finish(&ctx, Ok(()), "update");
             }
             Spec::ServerDownload { .. } => finish(&ctx, Err(AppError::Invalid("Not an R2 transfer".into())), "download"),
+            Spec::ServerUpload { req, entries, folders } => {
+                let expects: Vec<_> = entries
+                    .iter()
+                    .map(|e| verify::Expect { key: e.key.clone(), size: e.size, etag: None, done_key: e.path.clone() })
+                    .collect();
+                let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.path)).collect();
+                let conns = server_walk::ConnSource::App(app.clone(), req.server_id.clone());
+                let delete_source = req.mode == Mode::Move;
+                ctx.update(|j| j.status = Status::Running);
+                server_upload::run(&ctx, &conns, &r.client, &req.bucket, delete_source, file_slots, part_slots, entries).await;
+                if delete_source && !ctx.canceled() && ctx.snapshot().files_failed == 0 {
+                    server_upload::remove_empty_folders(&conns, &folders).await;
+                }
+                let result = check_after(&ctx, &r.client, &req.bucket, &req.prefix, expects).await;
+                finish(&ctx, result, if delete_source { "move" } else { "copy" });
+            }
         }
     });
 }
@@ -988,6 +1021,36 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
     Ok(summary)
 }
 
+/// Walk files and folders on a server and check which keys already exist at the destination.
+#[tauri::command]
+pub async fn plan_server_upload(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    req: server_upload::ServerUploadRequest,
+) -> AppResult<PlanSummary> {
+    server_upload::validate(&req)?;
+    valid_folder(&req.prefix)?;
+    let (_, dst) = account_client(app.clone(), req.account_id.clone()).await?;
+    let conns = server_walk::ConnSource::App(app.clone(), req.server_id.clone());
+    let listing = server_upload::enumerate(&conns, &req).await?;
+    let wanted: HashSet<&str> = listing.entries.iter().map(|e| e.key.as_str()).collect();
+    let existing = upload::existing_keys(&dst, &req.bucket, &wanted, &listing.folder_prefixes, &listing.file_keys).await?;
+    let items = || listing.entries.iter().map(|e| (e.key.as_str(), e.size));
+    let mut summary = summarize(items(), &existing, &req.prefix, &listing.rejected);
+    estimate(&mut summary, items(), &existing, upload::ops);
+    let folders = if req.mode == Mode::Move { listing.folders } else { Vec::new() };
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label: req.label.clone(),
+            existing,
+            work: Spec::ServerUpload { req, entries: listing.entries, folders },
+        },
+    );
+    Ok(summary)
+}
+
 /// Start a checked upload, copy or move. With `replace` false, keys that already exist
 /// at the destination are skipped (for a move, their originals stay where they are).
 #[tauri::command]
@@ -1035,6 +1098,15 @@ pub async fn start_plan(
             let total = entries.len() as u64;
             (Spec::Metadata { account_id, bucket, prefix, entries, changes }, total, total)
         }
+        Spec::ServerUpload { req, entries, folders } => {
+            let total = entries.len() as u64;
+            let entries: Vec<server_upload::SrvEntry> = entries.into_iter().filter(|e| keep(&e.key)).collect();
+            if entries.is_empty() {
+                return Err(AppError::Invalid("Nothing to copy".into()));
+            }
+            let kept = entries.len() as u64;
+            (Spec::ServerUpload { req, entries, folders }, total, kept)
+        }
         Spec::Download { .. } | Spec::ServerDownload { .. } => return Err(AppError::Invalid("Not a plan".into())),
     };
     // Only uploads and plain copies are checked; a move or rename already removed sources.
@@ -1042,6 +1114,7 @@ pub async fn start_plan(
         && match &spec {
             Spec::Upload { .. } => true,
             Spec::Copy { req, .. } => req.mode == Mode::Copy,
+            Spec::ServerUpload { req, .. } => req.mode == Mode::Copy,
             _ => false,
         };
     start(&app, &transfers, spec, plan.label, total, total - kept, verify).await
@@ -1352,6 +1425,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         Spec::Delete { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
         Spec::Metadata { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
         Spec::ServerDownload { .. } => (0, 0),
+        Spec::ServerUpload { entries, .. } => done_of(entries.iter().map(|e| (&e.path, e.size)), &done),
     };
     let download = matches!(spec, Spec::Download { .. });
     c.cancel.store(false, Ordering::Relaxed);
@@ -1373,7 +1447,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         }
     });
     c.persist();
-    launch(&transfers, c.clone(), spec, r, done);
+    launch(&app, &transfers, c.clone(), spec, r, done);
     Ok(c.snapshot())
 }
 

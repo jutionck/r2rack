@@ -22,6 +22,9 @@ use tokio::task::JoinSet;
 
 use super::JobCtx;
 use super::download::{Fail, sdk_fail, until_canceled, with_retry};
+use super::headers::{Headers, with_headers};
+use super::server_download::{STALL, sftp_fail};
+use super::server_walk::ConnSource;
 use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
@@ -214,7 +217,8 @@ pub async fn run(
             if ctx.canceled() {
                 return;
             }
-            match upload_one(&ctx, &client, &part_slots, &bucket, &e).await {
+            let item = Item::local(&e);
+            match put(&ctx, &client, &part_slots, &bucket, &item).await {
                 Ok(()) => {
                     ctx.update(|j| j.files_done += 1);
                     ctx.item_done(&e.key);
@@ -246,6 +250,81 @@ pub(super) fn md5_b64(data: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(Md5::digest(data))
 }
 
+/// Where the bytes of an upload come from.
+#[derive(Clone)]
+pub(super) enum Origin {
+    Local(PathBuf),
+    /// A file on one of your servers, read over SFTP.
+    Server { conns: ConnSource, path: String, mtime: Option<u32> },
+}
+
+/// One file to put into the bucket.
+pub(super) struct Item {
+    pub origin: Origin,
+    pub key: String,
+    pub size: u64,
+    pub headers: Headers,
+}
+
+impl Item {
+    fn local(e: &UpEntry) -> Self {
+        Item {
+            origin: Origin::Local(e.path.clone()),
+            key: e.key.clone(),
+            size: e.size,
+            headers: Headers { content_type: Some(content_type(&e.key).to_string()), ..Headers::default() },
+        }
+    }
+
+    /// The file still has the size (and for a server, the modified time) it was planned with.
+    async fn check(&self, ctx: &JobCtx) -> Result<(), Fail> {
+        match &self.origin {
+            Origin::Local(path) => match tokio::fs::metadata(path).await {
+                Ok(m) if m.len() == self.size => Ok(()),
+                Ok(_) => Err(Fail::Fatal("The file changed after it was added".into())),
+                Err(err) => Err(Fail::Fatal(format!("Could not read the file: {err}"))),
+            },
+            Origin::Server { conns, path, mtime } => {
+                let conn = until_canceled(ctx, conns.get()).await.ok_or(Fail::Canceled)?.map_err(|e| Fail::Retryable(e.to_string()))?;
+                let stat = until_canceled(ctx, tokio::time::timeout(STALL, conn.sftp.metadata(path.as_str())))
+                    .await
+                    .ok_or(Fail::Canceled)?
+                    .map_err(|_| Fail::Retryable("The server stopped answering".into()));
+                let m = match stat {
+                    Ok(Ok(m)) => m,
+                    Ok(Err(e)) => {
+                        conns.failed().await;
+                        return Err(sftp_fail(e));
+                    }
+                    Err(f) => {
+                        conns.failed().await;
+                        return Err(f);
+                    }
+                };
+                if m.len() != self.size || (mtime.is_some() && m.mtime != *mtime) {
+                    Err(Fail::Fatal("The file changed on the server while it was copying".into()))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    /// `len` bytes from `offset`; one attempt.
+    async fn read(&self, ctx: &JobCtx, offset: u64, len: u64) -> Result<Bytes, Fail> {
+        match &self.origin {
+            Origin::Local(path) => read_range(path, offset, len).await,
+            Origin::Server { conns, path, .. } => {
+                let r = read_remote(ctx, conns, path, offset, len).await;
+                if matches!(r, Err(Fail::Retryable(_))) {
+                    conns.failed().await;
+                }
+                r
+            }
+        }
+    }
+}
+
 async fn read_range(path: &Path, offset: u64, len: u64) -> Result<Bytes, Fail> {
     let read_fail = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::UnexpectedEof => Fail::Fatal("The file changed while it was uploading".into()),
@@ -255,6 +334,39 @@ async fn read_range(path: &Path, offset: u64, len: u64) -> Result<Bytes, Fail> {
     f.seek(SeekFrom::Start(offset)).await.map_err(read_fail)?;
     let mut buf = vec![0u8; len as usize];
     f.read_exact(&mut buf).await.map_err(read_fail)?;
+    Ok(Bytes::from(buf))
+}
+
+/// Open the remote file, seek to `offset` and read `len` bytes. Each part opens its
+/// own handle, so parts of one file can be read at the same time.
+async fn read_remote(ctx: &JobCtx, conns: &ConnSource, path: &str, offset: u64, len: u64) -> Result<Bytes, Fail> {
+    let conn = until_canceled(ctx, conns.get()).await.ok_or(Fail::Canceled)?.map_err(|e| Fail::Retryable(e.to_string()))?;
+    let stalled = |_| Fail::Retryable("The server stopped sending data".into());
+    let mut file = until_canceled(ctx, tokio::time::timeout(STALL, conn.sftp.open(path)))
+        .await
+        .ok_or(Fail::Canceled)?
+        .map_err(stalled)?
+        .map_err(sftp_fail)?;
+    if offset > 0 {
+        until_canceled(ctx, tokio::time::timeout(STALL, file.seek(SeekFrom::Start(offset))))
+            .await
+            .ok_or(Fail::Canceled)?
+            .map_err(stalled)?
+            .map_err(sftp_fail)?;
+    }
+    let mut buf = vec![0u8; len as usize];
+    let mut filled = 0;
+    while filled < buf.len() {
+        let n = until_canceled(ctx, tokio::time::timeout(STALL, file.read(&mut buf[filled..])))
+            .await
+            .ok_or(Fail::Canceled)?
+            .map_err(stalled)?
+            .map_err(sftp_fail)?;
+        if n == 0 {
+            return Err(Fail::Fatal("The file changed on the server while it was copying".into()));
+        }
+        filled += n;
+    }
     Ok(Bytes::from(buf))
 }
 
@@ -270,38 +382,35 @@ pub(super) fn part_size(size: u64) -> u64 {
     PART_SIZE.max(size.div_ceil(MAX_PARTS).div_ceil(mib) * mib)
 }
 
-fn content_type(path: &Path) -> &'static str {
-    mime_guess::from_path(path).first_raw().unwrap_or("application/octet-stream")
+fn content_type(name: &str) -> &'static str {
+    mime_guess::from_path(name).first_raw().unwrap_or("application/octet-stream")
 }
 
-async fn upload_one(ctx: &Arc<JobCtx>, client: &Client, part_slots: &Arc<Semaphore>, bucket: &str, e: &UpEntry) -> Result<(), Fail> {
-    match tokio::fs::metadata(&e.path).await {
-        Ok(m) if m.len() == e.size => {}
-        Ok(_) => return Err(Fail::Fatal("The file changed after it was added".into())),
-        Err(err) => return Err(Fail::Fatal(format!("Could not read the file: {err}"))),
-    }
-    if e.size > PART_SIZE {
-        return upload_multipart(ctx, client, part_slots, bucket, e).await;
+/// Put one file: a single PUT up to `PART_SIZE`, else a multipart upload. The file is
+/// checked before and after it is read, so a file that changes midway fails.
+pub(super) async fn put(ctx: &Arc<JobCtx>, client: &Client, part_slots: &Arc<Semaphore>, bucket: &str, item: &Item) -> Result<(), Fail> {
+    with_retry(ctx, || item.check(ctx)).await?;
+    if item.size > PART_SIZE {
+        return upload_multipart(ctx, client, part_slots, bucket, item).await;
     }
     let _permit = part_slots.clone().acquire_owned().await.map_err(|_| Fail::Canceled)?;
-    let data = read_range(&e.path, 0, e.size).await?;
+    let data = with_retry(ctx, || item.read(ctx, 0, item.size)).await?;
+    if matches!(item.origin, Origin::Server { .. }) {
+        with_retry(ctx, || item.check(ctx)).await?;
+    }
     let md5 = md5_b64(&data);
     with_retry(ctx, || {
         call(
             ctx,
-            client
-                .put_object()
-                .bucket(bucket)
-                .key(&e.key)
-                .content_type(content_type(&e.path))
-                .content_length(e.size as i64)
+            with_headers!(client.put_object().bucket(bucket).key(&item.key), &item.headers)
+                .content_length(item.size as i64)
                 .content_md5(&md5)
                 .body(ByteStream::from(data.clone()))
                 .send(),
         )
     })
     .await?;
-    ctx.add_bytes(e.size as i64);
+    ctx.add_bytes(item.size as i64);
     Ok(())
 }
 
@@ -310,32 +419,28 @@ async fn upload_multipart(
     client: &Client,
     part_slots: &Arc<Semaphore>,
     bucket: &str,
-    e: &UpEntry,
+    item: &Item,
 ) -> Result<(), Fail> {
     let created = with_retry(ctx, || {
-        call(
-            ctx,
-            client
-                .create_multipart_upload()
-                .bucket(bucket)
-                .key(&e.key)
-                .content_type(content_type(&e.path))
-                .send(),
-        )
+        call(ctx, with_headers!(client.create_multipart_upload().bucket(bucket).key(&item.key), &item.headers).send())
     })
     .await?;
     let Some(upload_id) = created.upload_id().map(str::to_string) else {
         return Err(Fail::Fatal("R2 did not return an upload ID".into()));
     };
 
-    let result = match upload_parts(ctx, client, part_slots, bucket, e, &upload_id).await {
+    let parts = match upload_parts(ctx, client, part_slots, bucket, item, &upload_id).await {
+        Ok(parts) => with_retry(ctx, || item.check(ctx)).await.map(|()| parts),
+        Err(f) => Err(f),
+    };
+    let result = match parts {
         Ok(parts) => with_retry(ctx, || {
             call(
                 ctx,
                 client
                     .complete_multipart_upload()
                     .bucket(bucket)
-                    .key(&e.key)
+                    .key(&item.key)
                     .upload_id(&upload_id)
                     .multipart_upload(CompletedMultipartUpload::builder().set_parts(Some(parts.clone())).build())
                     .send(),
@@ -347,7 +452,7 @@ async fn upload_multipart(
     };
     if result.is_err() {
         // Best effort, even after cancel: unfinished parts would otherwise stay stored.
-        let abort = client.abort_multipart_upload().bucket(bucket).key(&e.key).upload_id(&upload_id).send();
+        let abort = client.abort_multipart_upload().bucket(bucket).key(&item.key).upload_id(&upload_id).send();
         let _ = tokio::time::timeout(Duration::from_secs(30), abort).await;
     }
     result
@@ -358,28 +463,29 @@ async fn upload_parts(
     client: &Client,
     part_slots: &Arc<Semaphore>,
     bucket: &str,
-    e: &UpEntry,
+    item: &Item,
     upload_id: &str,
 ) -> Result<Vec<CompletedPart>, Fail> {
-    let part = part_size(e.size);
-    let count = e.size.div_ceil(part);
+    let part = part_size(item.size);
+    let count = item.size.div_ceil(part);
     let mut parts = Vec::with_capacity(count as usize);
     let mut set = JoinSet::new();
     let mut next = 0u64;
     let mut failed: Option<Fail> = None;
+    let item = Arc::new(Item { origin: item.origin.clone(), key: item.key.clone(), size: item.size, headers: Headers::default() });
 
     loop {
         while failed.is_none() && next < count && set.len() < PARTS_PER_FILE && !ctx.canceled() {
             let Ok(permit) = part_slots.clone().acquire_owned().await else { break };
             let n = next;
             next += 1;
-            let (ctx, client) = (ctx.clone(), client.clone());
-            let (bucket, key, upload_id, path) = (bucket.to_string(), e.key.clone(), upload_id.to_string(), e.path.clone());
+            let (ctx, client, item) = (ctx.clone(), client.clone(), item.clone());
+            let (bucket, upload_id) = (bucket.to_string(), upload_id.to_string());
             let offset = n * part;
-            let len = part.min(e.size - offset);
+            let len = part.min(item.size - offset);
             set.spawn(async move {
                 let _permit = permit;
-                let data = read_range(&path, offset, len).await?;
+                let data = with_retry(&ctx, || item.read(&ctx, offset, len)).await?;
                 let md5 = md5_b64(&data);
                 let number = (n + 1) as i32;
                 let out = with_retry(&ctx, || {
@@ -388,7 +494,7 @@ async fn upload_parts(
                         client
                             .upload_part()
                             .bucket(&bucket)
-                            .key(&key)
+                            .key(&item.key)
                             .upload_id(&upload_id)
                             .part_number(number)
                             .content_length(len as i64)

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, headers, metadata, server_download, upload};
+use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, headers, metadata, server_download, server_upload, upload};
 use crate::accounts::AppState;
 use crate::error::AppResult;
 
@@ -59,6 +59,14 @@ pub enum Spec {
     /// From one of your own servers over SFTP to this computer.
     ServerDownload {
         req: server_download::ServerDownloadRequest,
+    },
+    /// From one of your servers over SFTP into a bucket (copy or move).
+    ServerUpload {
+        req: server_upload::ServerUploadRequest,
+        entries: Vec<server_upload::SrvEntry>,
+        /// Folders walked; a move removes the ones it emptied.
+        #[serde(default)]
+        folders: Vec<String>,
     },
 }
 

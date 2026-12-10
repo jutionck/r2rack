@@ -4,7 +4,9 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Menu, MenuItem as NativeItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
+  ArrowRightLeft,
   ArrowUp,
+  CloudUpload,
   Check,
   ChevronRight,
   Copy,
@@ -14,6 +16,7 @@ import {
   FolderOpen,
   Link2,
   Maximize2,
+  MoreHorizontal,
   RefreshCw,
   Search,
   X,
@@ -22,13 +25,27 @@ import Preview, { kindOf } from "./Preview";
 import QuickLook from "./QuickLook";
 import SortHeader from "./SortHeader";
 import DateFilter from "./DateFilter";
+import ActionMenu from "./ActionMenu";
+import DestinationPicker from "./DestinationPicker";
+import ConflictConfirm from "./ConflictConfirm";
+import ServerMoveConfirm from "./ServerMoveConfirm";
 import { describe, inRange, isActive, type DateRange } from "../lib/dateFilter";
 import { sortRows, useSort } from "../lib/sort";
 import { AccountDot, Button, IconButton, Notice, ProgressBar, Spinner, cx } from "./ui";
-import { api, errorMessage, type Server, type ServerDir, type ServerEntry, type ServerFileInfo } from "../lib/api";
+import {
+  api,
+  errorMessage,
+  type Account,
+  type PlanSummary,
+  type Server,
+  type ServerDir,
+  type ServerEntry,
+  type ServerFileInfo,
+} from "../lib/api";
+import type { Location } from "../lib/browseCache";
 import { downloadServerBulk, downloadServerFile } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
-import { cancelJob, useJob } from "../lib/transfers";
+import { cancelJob, onWriteFinished, upsertJob, useJob } from "../lib/transfers";
 
 const ROW_HEIGHT = 32;
 const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_184px]";
@@ -48,15 +65,18 @@ const asDir = (p: string) => (p.endsWith("/") ? p : `${p}/`);
 let cameFrom: string | null = null;
 
 /**
- * Files on one of your servers over SFTP: browse, preview, download. Listing a
- * server folder costs nothing, so Refresh is always safe.
+ * Files on one of your servers over SFTP: browse, preview, download, and copy or
+ * move into R2. Listing a server folder costs nothing, so Refresh is always safe.
  */
 export default function ServerView({
   server,
+  accounts,
   path,
   onNavigate,
 }: {
   server: Server;
+  /** R2 accounts, for Copy to R2 and Move to R2. */
+  accounts: Account[];
   /** Absolute folder path; "" opens the start folder. */
   path: string;
   onNavigate: (path: string) => void;
@@ -178,6 +198,98 @@ export default function ServerView({
     );
   }
 
+  // --- Copy or move into R2 ------------------------------------------------
+  /** Items being sent to R2 (absolute paths, folders end with "/"), waiting for a destination. */
+  const [sending, setSending] = useState<{ mode: "copy" | "move"; items: Row[] } | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [pending, setPending] = useState<{ plan: PlanSummary; mode: "copy" | "move"; target: string } | null>(null);
+  const [startingPlan, setStartingPlan] = useState(false);
+
+  /** The checked items, or the whole folder when nothing is checked. */
+  function sendItems(mode: "copy" | "move", items?: Row[]) {
+    if (accounts.length === 0) {
+      setNote("Add an R2 account in Accounts first");
+      return;
+    }
+    const picked = items ?? rows.filter((r) => checked.has(r.path));
+    if (picked.length === 0) {
+      if (!parentOf(dir)) {
+        setNote(mode === "move" ? "The root folder can't be moved. Open a folder or check items" : "Check items to copy from the root folder");
+        return;
+      }
+      setSending({ mode, items: [{ name: nameOf(dir), path: dir, size: 0, modified: null, link: false, folder: true }] });
+    } else {
+      setSending({ mode, items: picked });
+    }
+  }
+
+  async function planSend(dest: Location) {
+    if (!sending) return;
+    const { mode, items } = sending;
+    const base = items.length === 1 && items[0].path === dir ? asDir(parentOf(dir) ?? "/") : asDir(dir);
+    setPlanning(true);
+    setNote(null);
+    try {
+      const plan = await api.planServerUpload({
+        mode,
+        serverId: server.id,
+        base,
+        selections: items.map((r) => (r.folder ? asDir(r.path) : r.path)),
+        accountId: dest.accountId,
+        bucket: dest.bucket,
+        prefix: dest.prefix,
+        label: items.length === 1 ? items[0].name : `${count(items.length, "item")} from ${nameOf(dir) === "/" ? server.name : nameOf(dir)}`,
+      });
+      setSending(null);
+      const target = `${dest.bucket}/${dest.prefix}`;
+      if (plan.files === 0) {
+        api.discardPlan(plan.id).catch(() => {});
+        setNote(plan.rejected[0] ?? "Nothing to copy, the selected folders are empty");
+      } else if (mode === "move" || plan.existingCount > 0) {
+        setPending({ plan, mode, target });
+      } else {
+        await startSend(plan, false);
+      }
+    } catch (e) {
+      setSending(null);
+      setNote(errorMessage(e));
+    } finally {
+      setPlanning(false);
+    }
+  }
+
+  // A finished move changed this server's folders: list again (server listings are free).
+  useEffect(
+    () => onWriteFinished((job) => job.mode === "move" && job.accountId === `server:${server.id}` && load()),
+    [server.id, load],
+  );
+
+  async function startSend(plan: PlanSummary, replace: boolean) {
+    const job = await api.startPlan(plan.id, replace);
+    upsertJob(job);
+    setChecked(new Set());
+    const rejected = plan.rejectedCount > 0 ? `. ${count(plan.rejectedCount, "file")} can't be copied` : "";
+    setNote(`${job.mode === "move" ? "Moving" : "Copying"} ${job.label} to R2. Progress in Transfers${rejected}`);
+  }
+
+  async function decide(choice: "replace" | "skip" | "cancel") {
+    if (!pending) return;
+    if (choice === "cancel") {
+      api.discardPlan(pending.plan.id).catch(() => {});
+      setPending(null);
+      return;
+    }
+    setStartingPlan(true);
+    try {
+      await startSend(pending.plan, choice === "replace");
+    } catch (e) {
+      setNote(errorMessage(e));
+    } finally {
+      setStartingPlan(false);
+      setPending(null);
+    }
+  }
+
   async function openMenu(e: React.MouseEvent, row: Row | null) {
     e.preventDefault();
     e.stopPropagation();
@@ -186,23 +298,35 @@ export default function ServerView({
         ? [
             await NativeItem.new({ text: "Open", action: () => go(row.path) }),
             await NativeItem.new({ text: "Download…", action: () => downloadItems([row]) }),
+            await NativeItem.new({ text: "Copy to R2…", action: () => sendItems("copy", [row]) }),
+            await NativeItem.new({ text: "Move to R2…", action: () => sendItems("move", [row]) }),
             await PredefinedMenuItem.new({ item: "Separator" }),
             await NativeItem.new({ text: "Copy path", action: () => writeText(row.path) }),
           ]
         : [
             await NativeItem.new({ text: "Open large", action: () => openLook(row.path) }),
             await NativeItem.new({ text: "Download…", action: () => downloadItems([row]) }),
+            await NativeItem.new({ text: "Copy to R2…", action: () => sendItems("copy", [row]) }),
+            await NativeItem.new({ text: "Move to R2…", action: () => sendItems("move", [row]) }),
             await PredefinedMenuItem.new({ item: "Separator" }),
             await NativeItem.new({ text: "Copy path", action: () => writeText(row.path) }),
           ]
       : [
           await NativeItem.new({ text: "Download this folder…", action: () => downloadItems([]) }),
+          await NativeItem.new({ text: "Copy this folder to R2…", action: () => sendItems("copy", []) }),
           await NativeItem.new({ text: "Refresh", action: () => load() }),
           await PredefinedMenuItem.new({ item: "Separator" }),
           await NativeItem.new({ text: "Copy path", action: () => writeText(dir) }),
         ];
-    if (row?.folder === false && checked.size > 1 && checked.has(row.path)) {
-      items.splice(1, 1, await NativeItem.new({ text: `Download ${count(checked.size, "item")}…`, action: () => downloadItems() }));
+    if (row && checked.size > 1 && checked.has(row.path)) {
+      const n = count(checked.size, "item");
+      items.splice(
+        1,
+        3,
+        await NativeItem.new({ text: `Download ${n}…`, action: () => downloadItems() }),
+        await NativeItem.new({ text: `Copy ${n} to R2…`, action: () => sendItems("copy") }),
+        await NativeItem.new({ text: `Move ${n} to R2…`, action: () => sendItems("move") }),
+      );
     }
     const menu = await Menu.new({ items });
     await menu.popup();
@@ -289,6 +413,7 @@ export default function ServerView({
       server={server}
       entry={selected}
       onOpenLarge={() => openLook(selected.path)}
+      onCopyToR2={() => sendItems("copy", [{ ...selected, folder: false }])}
       onClose={() => setSelected(null)}
     />
   );
@@ -348,6 +473,29 @@ export default function ServerView({
               />
             </label>
             <DateFilter value={dates} onChange={setDates} />
+            {checked.size > 0 && (
+              <ActionMenu
+                label="Actions"
+                compact
+                icon={<MoreHorizontal size={16} />}
+                badge={checked.size}
+                busy={planning}
+                items={[
+                  {
+                    icon: <CloudUpload size={16} />,
+                    title: "Copy to R2…",
+                    description: "Into a bucket, through this computer",
+                    onClick: () => sendItems("copy"),
+                  },
+                  {
+                    icon: <ArrowRightLeft size={16} />,
+                    title: "Move to R2…",
+                    description: "Copies, then deletes each file from the server",
+                    onClick: () => sendItems("move"),
+                  },
+                ]}
+              />
+            )}
             <Button size="sm" icon={<Download size={16} />} onClick={() => downloadItems()} disabled={state.status !== "ok"}>
               {checked.size > 0 ? `Download ${count(checked.size, "item")}` : "Download folder"}
             </Button>
@@ -475,6 +623,38 @@ export default function ServerView({
         </div>
       </div>
       {detail && <div className="hidden xl:flex">{detail}</div>}
+      {sending && (
+        <DestinationPicker
+          mode={sending.mode}
+          itemCount={sending.items.length}
+          accounts={accounts}
+          fromServer={server.name}
+          busy={planning}
+          onPick={planSend}
+          onCancel={() => setSending(null)}
+        />
+      )}
+      {pending?.mode === "move" && (
+        <ServerMoveConfirm
+          plan={pending.plan}
+          server={server.name}
+          target={pending.target}
+          busy={startingPlan}
+          onMove={(replace) => decide(replace ? "replace" : "skip")}
+          onCancel={() => decide("cancel")}
+        />
+      )}
+      {pending?.mode === "copy" && (
+        <ConflictConfirm
+          plan={pending.plan}
+          verb="copy"
+          target={pending.target}
+          busy={startingPlan}
+          onReplace={() => decide("replace")}
+          onSkip={() => decide("skip")}
+          onCancel={() => decide("cancel")}
+        />
+      )}
       {look !== null && files[look] && (
         <QuickLook
           serverId={server.id}
@@ -501,11 +681,13 @@ function ServerFileDetail({
   server,
   entry,
   onOpenLarge,
+  onCopyToR2,
   onClose,
 }: {
   server: Server;
   entry: ServerEntry;
   onOpenLarge: () => void;
+  onCopyToR2: () => void;
   onClose: () => void;
 }) {
   const [info, setInfo] = useState<ServerFileInfo | null>(null);
@@ -597,9 +779,14 @@ function ServerFileDetail({
               </div>
             </div>
           ) : (
-            <Button variant="primary" className="w-full" icon={<Download size={16} />} loading={starting} onClick={download}>
-              Download
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="primary" className="flex-1" icon={<Download size={16} />} loading={starting} onClick={download}>
+                Download
+              </Button>
+              <Button className="flex-1" icon={<CloudUpload size={16} />} onClick={onCopyToR2}>
+                Copy to R2
+              </Button>
+            </div>
           )}
           {job?.status === "done" && (
             <Notice

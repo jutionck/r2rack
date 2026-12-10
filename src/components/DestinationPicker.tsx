@@ -19,6 +19,7 @@ export default function DestinationPicker({
   onCancel,
   title,
   streamNote = true,
+  fromServer,
 }: {
   mode: "copy" | "move";
   /** Replaces "Copy 3 items to" (the migration wizard). */
@@ -26,15 +27,18 @@ export default function DestinationPicker({
   /** Say when data streams through this computer; off when the source is local anyway. */
   streamNote?: boolean;
   itemCount: number;
-  /** Where the items are now; the picker starts there. */
-  source: Location;
+  /** Where the items are now; the picker starts there. Absent: start at the first account. */
+  source?: Location;
+  /** The items come from one of your servers (named here): they pass through this computer. */
+  fromServer?: string;
   accounts: Account[];
   busy: boolean;
   onPick: (dest: Location) => void;
   onCancel: () => void;
 }) {
-  const [at, setAt] = useState<Location>(source);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([source.accountId]));
+  const start = source ?? { accountId: accounts[0]?.id ?? "", bucket: "", prefix: "" };
+  const [at, setAt] = useState<Location>(start);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([start.accountId]));
   const [buckets, setBuckets] = useState<Record<string, Load<BucketList>>>(() => {
     const init: Record<string, Load<BucketList>> = {};
     for (const [id, data] of bucketCache) init[id] = { status: "ok", data };
@@ -57,8 +61,8 @@ export default function DestinationPicker({
   }, []);
 
   useEffect(() => {
-    loadBuckets(source.accountId);
-  }, [source.accountId, loadBuckets]);
+    if (start.accountId) loadBuckets(start.accountId);
+  }, [start.accountId, loadBuckets]);
 
   // Folders of the current location; cached like the Browser (each list is a Class A operation).
   const key = listingKey(at);
@@ -130,7 +134,7 @@ export default function DestinationPicker({
   const nameError = folderName.includes("/") ? "Use a name without /" : null;
   const finalPrefix = folderName && !nameError ? `${at.prefix}${folderName}/` : at.prefix;
   const account = accounts.find((a) => a.id === at.accountId);
-  const otherAccount = streamNote && at.accountId !== source.accountId;
+  const otherAccount = streamNote && !fromServer && at.accountId !== start.accountId;
   const verb = mode === "copy" ? "Copy" : "Move";
 
   return (
@@ -296,12 +300,19 @@ export default function DestinationPicker({
                 {at.bucket}/{finalPrefix}
               </span>
             </p>
-            {(otherAccount || mode === "move") && (
+            {fromServer ? (
               <p className="mt-1">
-                {otherAccount && "Between accounts the data streams through this computer"}
-                {otherAccount && mode === "move" && ". "}
-                {mode === "move" && "Each original is deleted after its copy succeeds"}
+                Files pass through this computer, so the speed depends on both connections
+                {mode === "move" && `. Each file is deleted from ${fromServer} after its upload succeeds`}
               </p>
+            ) : (
+              (otherAccount || mode === "move") && (
+                <p className="mt-1">
+                  {otherAccount && "Between accounts the data streams through this computer"}
+                  {otherAccount && mode === "move" && ". "}
+                  {mode === "move" && "Each original is deleted after its copy succeeds"}
+                </p>
+              )
             )}
           </div>
           <Button variant="ghost" onClick={onCancel} disabled={busy}>

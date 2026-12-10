@@ -386,6 +386,22 @@ export interface ServerDownloadRequest {
   label: string;
 }
 
+/** Copy or move files from one of your servers into a bucket. */
+export interface ServerUploadRequest {
+  mode: "copy" | "move";
+  serverId: string;
+  /** Remote folder stripped from paths to build keys (the folder shown). */
+  base: string;
+  /** Absolute paths; folders end with "/". */
+  selections: string[];
+  /** One selected folder: its files go straight under prefix (Migrate's "contents only"). */
+  contents?: boolean;
+  accountId: string;
+  bucket: string;
+  prefix: string;
+  label: string;
+}
+
 export interface DownloadRequest {
   accountId: string;
   bucket: string;
@@ -498,6 +514,8 @@ export const api = {
   planUpload: (token: string, accountId: string, bucket: string, prefix: string, contents = false) =>
     invoke<PlanSummary>("plan_upload", { token, accountId, bucket, prefix, contents }),
   planCopy: (req: CopyRequest) => invoke<PlanSummary>("plan_copy", { req }),
+  /** Walks the server folders and checks the destination; nothing is copied until startPlan. */
+  planServerUpload: (req: ServerUploadRequest) => invoke<PlanSummary>("plan_server_upload", { req }),
   /** Lists what would be deleted; nothing is deleted until startPlan. */
   planDelete: (accountId: string, bucket: string, basePrefix: string, selections: string[], label: string) =>
     invoke<PlanSummary>("plan_delete", { accountId, bucket, basePrefix, selections, label }),
