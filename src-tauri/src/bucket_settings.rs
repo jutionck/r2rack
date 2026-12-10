@@ -267,6 +267,111 @@ pub async fn save_bucket_lifecycle(app: AppHandle, id: String, bucket: String, r
     Ok(())
 }
 
+// --- Upload links ----------------------------------------------------------
+// A presigned PUT alone needs a tool like curl, so the link opens a static page on the
+// r2rack website that uploads from the recipient's browser. The signed URL travels in
+// the fragment (after "#"), which browsers never send to the website.
+
+const UPLOAD_ORIGIN: &str = "https://r2rack.jutionck.com";
+const UPLOAD_PAGE: &str = "https://r2rack.jutionck.com/upload.html";
+/// SigV4 presigned URLs are limited to 7 days.
+const LINK_MAX_SECS: u64 = 7 * 24 * 3600;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadLink {
+    pub link: String,
+    /// The bucket's CORS lets the upload page send files.
+    pub cors_ready: bool,
+    /// A file with this key exists and would be replaced.
+    pub exists: bool,
+}
+
+/// Percent-encode everything except unreserved characters (RFC 3986).
+fn encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn allows_upload_page(rules: &[SdkCors]) -> bool {
+    rules.iter().any(|r| {
+        r.allowed_methods().iter().any(|m| m == "PUT")
+            && r.allowed_origins().iter().any(|o| o == "*" || o.trim_end_matches('/') == UPLOAD_ORIGIN)
+    })
+}
+
+async fn cors_rules(client: &Client, bucket: &str) -> AppResult<Vec<SdkCors>> {
+    match client.get_bucket_cors().bucket(bucket).send().await {
+        Ok(out) => Ok(out.cors_rules().to_vec()),
+        Err(e) if e.code() == Some("NoSuchCORSConfiguration") => Ok(Vec::new()),
+        Err(e) => Err(fail(&e, "read bucket settings")),
+    }
+}
+
+/// A link that lets anyone upload one file as `key` until it expires.
+#[tauri::command]
+pub async fn create_upload_link(app: AppHandle, id: String, bucket: String, key: String, secs: u64) -> AppResult<UploadLink> {
+    if key.is_empty() || key.ends_with('/') || key.split('/').any(|p| p == "..") {
+        return Err(AppError::Invalid("Enter a file name".into()));
+    }
+    let (_, client) = account_client(app, id).await?;
+    let config = aws_sdk_s3::presigning::PresigningConfig::expires_in(std::time::Duration::from_secs(secs.clamp(60, LINK_MAX_SECS)))
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    let signed = client
+        .put_object()
+        .bucket(&bucket)
+        .key(&key)
+        .presigned(config)
+        .await
+        .map_err(|e| AppError::Other(classify(&e).message))?;
+    let cors_ready = cors_rules(&client, &bucket).await.map(|r| allows_upload_page(&r)).unwrap_or(false);
+    let exists = client.head_object().bucket(&bucket).key(&key).send().await.is_ok();
+    Ok(UploadLink {
+        link: format!("{UPLOAD_PAGE}#{}", encode_component(signed.uri())),
+        cors_ready,
+        exists,
+    })
+}
+
+/// Add a CORS rule that lets the upload page PUT files, keeping the existing rules.
+#[tauri::command]
+pub async fn allow_upload_page(app: AppHandle, id: String, bucket: String) -> AppResult<()> {
+    let (_, client) = account_client(app, id).await?;
+    let mut rules = cors_rules(&client, &bucket).await?;
+    if allows_upload_page(&rules) {
+        return Ok(());
+    }
+    rules.push(
+        SdkCors::builder()
+            .allowed_origins(UPLOAD_ORIGIN)
+            .allowed_methods("PUT")
+            .allowed_headers("content-type")
+            .expose_headers("ETag")
+            .max_age_seconds(3600)
+            .build()
+            .map_err(|e| AppError::Other(e.to_string()))?,
+    );
+    let conf = CorsConfiguration::builder()
+        .set_cors_rules(Some(rules))
+        .build()
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    client
+        .put_bucket_cors()
+        .bucket(&bucket)
+        .cors_configuration(conf)
+        .send()
+        .await
+        .map_err(|e| fail(&e, "change bucket settings"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,6 +410,18 @@ mod tests {
             .build()
             .unwrap();
         assert!(from_sdk_rule(&dated, 0).locked);
+    }
+
+    #[test]
+    fn upload_page_rules() {
+        assert_eq!(encode_component("a b/c?d=1&e"), "a%20b%2Fc%3Fd%3D1%26e");
+        let rule = |origin: &str, method: &str| {
+            SdkCors::builder().allowed_origins(origin).allowed_methods(method).build().unwrap()
+        };
+        assert!(allows_upload_page(&[rule("https://r2rack.jutionck.com/", "PUT")]));
+        assert!(allows_upload_page(&[rule("*", "PUT")]));
+        assert!(!allows_upload_page(&[rule("https://r2rack.jutionck.com", "GET")]));
+        assert!(!allows_upload_page(&[rule("https://example.com", "PUT")]));
     }
 
     #[test]

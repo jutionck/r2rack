@@ -13,6 +13,7 @@ import {
   FileArchive,
   Folder,
   FolderDown,
+  Link2,
   Loader2,
   MoreHorizontal,
   Plus,
@@ -34,6 +35,7 @@ import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import BucketSettings from "../components/BucketSettings";
+import UploadLinkDialog from "../components/UploadLinkDialog";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import {
   api,
@@ -584,6 +586,8 @@ function ObjectView({
   const [confirm, setConfirm] = useState<{ plan: PlanSummary; verb: WriteVerb; target: string } | null>(null);
   const [picking, setPicking] = useState<"copy" | "move" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** Folder an upload link is being made for. */
+  const [uploadLink, setUploadLink] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ plan: PlanSummary; names: string[] } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -781,6 +785,7 @@ function ObjectView({
       items = [
         await item("Upload files…", () => pickUpload(false), !checking),
         await item("Upload folder…", () => pickUpload(true), !checking),
+        await item("Create upload link…", () => setUploadLink(location.prefix)),
         await sep(),
         await item("Select all", () => setChecked(new Set(rows.map(rowId))), rows.length > 0),
         await item("Reload", () => fetchFirst()),
@@ -804,6 +809,7 @@ function ObjectView({
           await item("Download to folder…", () => startBulk("folder", sel)),
           await item("Download as ZIP…", () => startBulk("zip", sel)),
           await item("Copy path", () => copyText(row.prefix, "Path copied")),
+          await item("Create upload link…", () => setUploadLink(row.prefix)),
         );
       } else {
         const links = await Submenu.new({
@@ -995,6 +1001,12 @@ function ObjectView({
                   description: "Keeps the folder and everything inside it",
                   onClick: () => pickUpload(true),
                 },
+                {
+                  icon: <Link2 size={16} />,
+                  title: "Upload link…",
+                  description: "Someone else uploads a file here from a browser",
+                  onClick: () => setUploadLink(location.prefix),
+                },
               ]}
             />
             <ActionMenu
@@ -1071,6 +1083,14 @@ function ObjectView({
               busy={planning}
               onPick={(dest) => planCopy(picking, dest)}
               onCancel={() => setPicking(null)}
+            />
+          )}
+          {uploadLink !== null && (
+            <UploadLinkDialog
+              accountId={location.accountId}
+              bucket={location.bucket}
+              prefix={uploadLink}
+              onClose={() => setUploadLink(null)}
             />
           )}
           {renaming && (

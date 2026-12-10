@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Upload a file · r2rack</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
+    .up { max-width: 520px; margin: 0 auto; padding: 96px 24px; }
+    .up h1 { font-size: 28px; font-weight: 500; letter-spacing: -.01em; margin: 0; }
+    .up .sub { margin-top: 8px; }
+    .drop { margin-top: 32px; display: block; border: 1.5px dashed var(--line-strong); border-radius: 14px; padding: 40px 24px; text-align: center; background: var(--surface); cursor: pointer; transition: border-color .15s ease-out, background .15s ease-out; }
+    .drop:hover, .drop.over { border-color: var(--brand); }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .drop .pick { font-weight: 500; }
+    .drop .hint { display: block; margin-top: 4px; font-size: 14px; color: var(--fg-3); }
+    .file { margin-top: 16px; font: 14px var(--mono); color: var(--fg-2); overflow-wrap: anywhere; }
+    .bar { margin-top: 16px; height: 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 100%; background: var(--brand); transform-origin: left; transform: scaleX(0); transition: transform .2s ease-out; }
+    .msg { margin-top: 16px; font-size: 15px; }
+    .msg.ok { color: #15803d; }
+    .msg.err { color: #b91c1c; }
+    @media (prefers-color-scheme: dark) { .msg.ok { color: #4ade80; } .msg.err { color: #f87171; } }
+    .actions { margin-top: 24px; display: flex; gap: 12px; }
+    .foot { margin-top: 48px; font-size: 13px; color: var(--fg-3); }
+    .foot a { color: var(--fg-2); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="up">
+    <p class="eyebrow">r2rack upload link</p>
+    <h1 id="title">Upload a file</h1>
+    <p class="sub" id="lead">Checking the link</p>
+
+    <div id="form" hidden>
+      <label class="drop" id="drop">
+        <input type="file" id="input">
+        <span class="pick">Choose a file</span>
+        <span class="hint">or drop it here</span>
+      </label>
+      <p class="file" id="chosen" hidden></p>
+      <div class="bar" id="bar" hidden><i id="fill"></i></div>
+      <p class="msg" id="msg" role="status" hidden></p>
+      <div class="actions">
+        <button class="btn primary" id="send" disabled>Upload</button>
+      </div>
+    </div>
+
+    <p class="foot">The file goes straight from your browser to the sender's Cloudflare R2 storage. This page never sees it, and the link stays in your browser.
+      <a href="./">What is r2rack?</a></p>
+  </main>
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const lead = $("lead"), msg = $("msg");
+    const say = (el, text, cls) => { el.textContent = text; el.className = el === msg ? "msg " + (cls || "") : el.className; el.hidden = false; };
+    const fmtBytes = (n) => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; } return (i ? n.toFixed(1) : n) + " " + u[i]; };
+
+    // The signed R2 address sits after "#", so it never reaches this website's server.
+    let target;
+    try {
+      target = new URL(decodeURIComponent(location.hash.slice(1)));
+    } catch { target = null; }
+    const ok = target && target.protocol === "https:" && target.hostname.endsWith(".r2.cloudflarestorage.com")
+      && target.searchParams.get("X-Amz-Signature");
+    if (!ok) { say(lead, "This upload link is incomplete. Ask the sender for a new one"); return; }
+
+    // Path-style: /bucket/key
+    const parts = target.pathname.split("/").slice(2).map(decodeURIComponent);
+    const name = parts[parts.length - 1] || "file";
+    const d = target.searchParams.get("X-Amz-Date") || "";
+    const start = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(9, 11), +d.slice(11, 13), +d.slice(13, 15));
+    const until = new Date(start + 1000 * Number(target.searchParams.get("X-Amz-Expires") || 0));
+    if (!(until > new Date())) { say(lead, "This upload link has expired. Ask the sender for a new one"); return; }
+
+    say(lead, "Your file will be saved as " + name + ". The link works until " +
+      until.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + ".");
+    $("form").hidden = false;
+
+    let file = null, done = false;
+    const choose = (f) => {
+      if (!f || done) return;
+      if (f.size > 5e9) { say(msg, "Files up to 5 GB can be uploaded with a link", "err"); return; }
+      file = f;
+      say($("chosen"), f.name + " · " + fmtBytes(f.size));
+      msg.hidden = true;
+      $("send").disabled = false;
+    };
+    $("input").addEventListener("change", (e) => choose(e.target.files[0]));
+    const drop = $("drop");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); choose(e.dataTransfer.files[0]); });
+
+    $("send").addEventListener("click", () => {
+      if (!file) return;
+      $("send").disabled = true;
+      $("bar").hidden = false;
+      msg.hidden = true;
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", target.href);
+      if (file.type) xhr.setRequestHeader("Content-Type", file.type);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("fill").style.transform = "scaleX(" + e.loaded / e.total + ")"; };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          done = true;
+          $("fill").style.transform = "scaleX(1)";
+          say(msg, "Uploaded. You can close this page", "ok");
+          drop.hidden = true;
+        } else {
+          $("send").disabled = false;
+          say(msg, xhr.status === 403 ? "The link was refused. It may have expired; ask the sender for a new one"
+            : "Upload failed (" + xhr.status + "). Try again", "err");
+        }
+      };
+      xhr.onerror = () => {
+        $("send").disabled = false;
+        say(msg, "The upload was blocked. The sender has to allow uploads from this page in r2rack (bucket settings, CORS)", "err");
+      };
+      xhr.send(file);
+    });
+  })();
+  </script>
+</body>
+</html>

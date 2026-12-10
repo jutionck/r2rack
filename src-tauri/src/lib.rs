@@ -84,6 +84,8 @@ pub fn run() {
             bucket_settings::get_bucket_settings,
             bucket_settings::save_bucket_cors,
             bucket_settings::save_bucket_lifecycle,
+            bucket_settings::create_upload_link,
+            bucket_settings::allow_upload_page,
             search::search_objects,
             search::forget_search,
             transfer::plan_empty_bucket,

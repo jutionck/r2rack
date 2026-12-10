@@ -3,6 +3,8 @@ import { isNetworkError, reportNetworkError, reportNetworkOk } from "./network";
 
 /** Commands that talk to R2; their failures/successes feed the connection status. */
 const REMOTE = new Set([
+  "create_upload_link",
+  "allow_upload_page",
   "test_connection",
   "test_account",
   "list_buckets",
@@ -115,6 +117,14 @@ export interface CorsRule {
   allowedHeaders: string[];
   exposeHeaders: string[];
   maxAgeSeconds: number | null;
+}
+
+export interface UploadLink {
+  link: string;
+  /** The bucket's CORS lets the upload page send files. */
+  corsReady: boolean;
+  /** A file with this key exists and would be replaced. */
+  exists: boolean;
 }
 
 export interface LifecycleRule {
@@ -350,6 +360,11 @@ export const api = {
     invoke<PlanSummary>("plan_empty_bucket", { accountId, bucket, deleteBucket }),
   /** Lists one object to check access; the secret is kept in Rust memory only. */
   checkS3Source: (input: SourceInput) => invoke<SourceInfo>("check_s3_source", { input }),
+  /** Presigned PUT wrapped in a link to r2rack's upload page. */
+  createUploadLink: (id: string, bucket: string, key: string, secs: number) =>
+    invoke<UploadLink>("create_upload_link", { id, bucket, key, secs }),
+  /** Adds a CORS rule for the upload page, keeping the bucket's other rules. */
+  allowUploadPage: (id: string, bucket: string) => invoke<void>("allow_upload_page", { id, bucket }),
   createShareLink: (id: string, bucket: string, key: string, secs: number) =>
     invoke<string>("create_share_link", { id, bucket, key, secs }),
   previewText: (id: string, bucket: string, key: string) =>
