@@ -7,7 +7,7 @@ r2rack can act as a read-only [Model Context Protocol](https://modelcontextproto
 - "Give me a download link for `exports/report.csv` that works for an hour."
 - "How close is each of my accounts to the free tier?"
 
-Also on the website: [r2rack.jutionck.com/mcp.html](https://r2rack.jutionck.com/mcp.html).
+Also on the website: [r2rack.jutionck.com/mcp](https://r2rack.jutionck.com/mcp).
 
 ## What an assistant can and can't do
 

@@ -106,7 +106,7 @@ r2rack checks GitHub Releases for a new version once, a few seconds after it sta
 
 r2rack can act as a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, VS Code and other MCP clients can answer questions like "which bucket holds last month's invoices" or "how close is my work account to the free tier". Turn it on under **About → AI assistants (MCP)** and click **Connect** next to your client. Assistants can list, read text files, create expiring download links and check usage, but never upload, change or delete anything, and keys stay in the keychain.
 
-Full guide, including manual setup for every client, the `/r2rack` shortcuts, costs and troubleshooting: [docs/MCP.md](docs/MCP.md) (also at [r2rack.jutionck.com/mcp.html](https://r2rack.jutionck.com/mcp.html)).
+Full guide, including manual setup for every client, the `/r2rack` shortcuts, costs and troubleshooting: [docs/MCP.md](docs/MCP.md) (also at [r2rack.jutionck.com/mcp](https://r2rack.jutionck.com/mcp)).
 
 ## How your credentials are handled
 
