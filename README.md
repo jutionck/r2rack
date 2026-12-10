@@ -39,6 +39,7 @@ Available now:
 - Upload files or whole folders with the Upload button or by dragging them onto the window. Large files go up in parts, and r2rack asks before replacing objects that already exist
 - Copy or move files and folders to another folder, bucket or account. Inside one account R2 copies on its side; between accounts the data streams through your computer
 - Rename files and folders, and delete them after a confirmation that shows how many files and how much data will go
+- Edit metadata: Content-Type, Cache-Control, Content-Disposition and custom metadata, for one file or a whole selection
 - Create, empty and delete buckets from the Browser (deleting asks you to type the bucket name), and edit a bucket's CORS rules and lifecycle rules (delete files after a number of days, clean up unfinished uploads)
 - Right-click a file or folder for its actions, including a download link to share that works for 1 hour, 1 day or 7 days
 - Upload links: let someone without r2rack send you one file. The link opens a page on r2rack.jutionck.com that uploads from their browser straight into your bucket (the signed address stays after the `#`, so the website never sees it). The bucket needs a CORS rule for that page; r2rack offers to add it
@@ -122,7 +123,7 @@ Create a token in the Cloudflare dashboard under **R2 → Manage R2 API Tokens**
 - **Admin Read & Write** lets r2rack list every bucket in the account, upload, create or delete buckets and change bucket settings. **Admin Read** is enough if you only browse and download.
 - A token scoped to specific buckets can't list buckets. Enter the bucket names manually when you add the account. Give it **Object Read & Write** to upload.
 - Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so its token needs write access there too.
-- Rename and delete need write access (**Object Read & Write** or **Admin Read & Write**). Deletes are free on R2. A rename is a copy inside R2 plus a delete, so renaming a folder costs one Class A operation per file in it.
+- Rename and delete need write access (**Object Read & Write** or **Admin Read & Write**). Deletes are free on R2. A rename is a copy inside R2 plus a delete, so renaming a folder costs one Class A operation per file in it. Editing metadata copies each file onto itself inside R2 (one Class A operation per file that changes; files already matching are skipped).
 
 ### Analytics token (optional)
 
