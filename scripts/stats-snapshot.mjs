@@ -19,9 +19,17 @@ const KINDS = [
   ["appImage", ".AppImage"],
 ];
 
+const headers = { Accept: "application/vnd.github+json", "User-Agent": "r2rack-stats" };
+if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+
+async function repoInfo() {
+  const r = await fetch(`https://api.github.com/repos/${repo}`, { headers });
+  if (!r.ok) throw new Error(`GitHub API ${r.status}: ${await r.text()}`);
+  const j = await r.json();
+  return { stars: j.stargazers_count, forks: j.forks_count, watchers: j.subscribers_count };
+}
+
 async function releases() {
-  const headers = { Accept: "application/vnd.github+json", "User-Agent": "r2rack-stats" };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const all = [];
   for (let page = 1; ; page++) {
     const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`, { headers });
@@ -37,6 +45,7 @@ const entry = {
   installers: Object.fromEntries(KINDS.map(([k]) => [k, 0])),
   macUpdates: 0,
   checks: 0,
+  repo: await repoInfo(),
   versions: {},
 };
 for (const rel of await releases()) {
@@ -65,4 +74,4 @@ history.days.sort((a, b) => a.date.localeCompare(b.date));
 history.updatedAt = new Date().toISOString();
 writeFileSync(file, JSON.stringify(history, null, 1) + "\n");
 const total = Object.values(entry.installers).reduce((a, b) => a + b, 0);
-console.log(`${entry.date}: ${total} installer downloads, ${entry.macUpdates} macOS updates, ${entry.checks} update checks`);
+console.log(`${entry.date}: ${total} installer downloads, ${entry.macUpdates} macOS updates, ${entry.checks} update checks, ${entry.repo.stars} stars`);
