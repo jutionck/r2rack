@@ -49,7 +49,7 @@ const page = `<!doctype html>
 </head>
 <body>
   <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
-  <nav>
+  <nav class="glass">
     <div class="wide">
       <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links" id="site-links">
@@ -94,6 +94,15 @@ ${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}<
     </div>
   </footer>
 
+  <script>
+    // Navbar: flat over the dark hero at the top, a floating glass pill once the page scrolls.
+    (() => {
+      const nav = document.querySelector("nav.glass");
+      const set = () => nav.classList.toggle("floating", scrollY > 8);
+      addEventListener("scroll", set, { passive: true });
+      set();
+    })();
+  </script>
   <script>
     // Copy buttons on code examples, and click-to-copy on paths in tables.
     (() => {

@@ -42,7 +42,7 @@ nav.glass.floating .wide { max-width: min(1000px, calc(100% - 32px)); height: 48
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), inset 0 0 0 1px rgb(255 255 255 / .09), 0 10px 30px -6px rgb(0 0 0 / .35);
   -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
 nav.glass.floating .links a { color: rgb(245 245 247 / .8); }
-nav.glass.floating .links a:hover { color: var(--ink); }
+nav.glass.floating .links a:hover, nav.glass.floating .links a[aria-current] { color: var(--ink); }
 nav.glass.open { background: #000; }
 nav.glass.open .links a:not(.menu-dl) { color: var(--ink); }
 nav.glass.open .wide { max-width: 1240px; height: 52px; padding: 0 24px; transform: none; border-radius: 0; background-color: transparent; background-image: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
