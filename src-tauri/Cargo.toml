@@ -1,6 +1,6 @@
 [package]
 name = "r2rack"
-version = "0.6.1"
+version = "0.7.0"
 description = "Manage multiple Cloudflare R2 accounts: bulk download, upload, transfer, quota monitoring"
 authors = ["r2rack contributors"]
 license = "MIT"
