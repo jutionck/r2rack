@@ -7,47 +7,56 @@
   <meta name="referrer" content="no-referrer">
   <title>Upload a file · r2rack</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
+  <meta name="theme-color" content="#000000">
   <style>
-    .btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
-    .up { max-width: 520px; margin: 0 auto; padding: 96px 24px; }
-    .up h1 { font-size: 28px; font-weight: 500; letter-spacing: -.01em; margin: 0; }
-    .up .sub { margin-top: 8px; }
-    .drop { margin-top: 32px; display: block; border: 1.5px dashed var(--line-strong); border-radius: 14px; padding: 40px 24px; text-align: center; background: var(--surface); cursor: pointer; transition: border-color .15s ease-out, background .15s ease-out; }
-    .drop:hover, .drop.over { border-color: var(--brand); }
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    .top { padding: 20px 24px; }
+    .up { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: 56px 24px 80px; text-align: center; }
+    .up h1 { font-size: clamp(44px, 8vw, 72px); }
+    .up .lead { margin-top: 16px; }
+    .drop { position: relative; margin-top: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 240px; border-radius: 28px; padding: 40px 24px; background: var(--tile); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .12); cursor: pointer; transition: box-shadow .2s ease-out, background .2s ease-out; }
+    .drop:hover, .drop.over { box-shadow: inset 0 0 0 1.5px var(--brand); background: #1c1c1e; }
+    .drop:focus-within { box-shadow: inset 0 0 0 2px var(--brand); }
     .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-    .drop .pick { font-weight: 500; }
-    .drop .hint { display: block; margin-top: 4px; font-size: 14px; color: var(--fg-3); }
-    .file { margin-top: 16px; font: 14px var(--mono); color: var(--fg-2); overflow-wrap: anywhere; }
-    .bar { margin-top: 16px; height: 4px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+    .drop svg { color: var(--ink-3); margin-bottom: 16px; }
+    .drop .pick { font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
+    .drop .hint { margin-top: 6px; font-size: 15px; color: var(--ink-3); }
+    .file { margin: 20px 0 0; font: 15px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+    .bar { margin: 20px auto 0; max-width: 360px; height: 4px; border-radius: 4px; background: #2a2a2c; overflow: hidden; }
     .bar i { display: block; height: 100%; width: 100%; background: var(--brand); transform-origin: left; transform: scaleX(0); transition: transform .2s ease-out; }
-    .msg { margin-top: 16px; font-size: 15px; }
-    .msg.ok { color: #15803d; }
-    .msg.err { color: #b91c1c; }
-    @media (prefers-color-scheme: dark) { .msg.ok { color: #4ade80; } .msg.err { color: #f87171; } }
-    .actions { margin-top: 24px; display: flex; gap: 12px; }
-    .foot { margin-top: 48px; font-size: 13px; color: var(--fg-3); }
-    .foot a { color: var(--fg-2); }
+    .msg { margin: 20px 0 0; font-size: 17px; }
+    .msg.ok { color: #4ade80; }
+    .msg.err { color: #f87171; }
+    .send { margin-top: 32px; }
+    button.pill { border: 0; cursor: pointer; min-width: 160px; }
+    button.pill:disabled { opacity: .35; cursor: default; }
+    .foot { margin: 56px auto 0; max-width: 30em; font-size: 14px; color: var(--ink-3); }
+    .foot a { color: var(--ink-2); }
     [hidden] { display: none !important; }
   </style>
 </head>
-<body>
+<body class="dark">
+  <header class="top">
+    <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
+  </header>
   <main class="up">
-    <p class="eyebrow">r2rack upload link</p>
+    <p class="eyebrow accent">Upload link</p>
     <h1 id="title">Upload a file</h1>
-    <p class="sub" id="lead">Checking the link</p>
+    <p class="lead" id="lead">Checking the link</p>
 
     <div id="form" hidden>
       <label class="drop" id="drop">
         <input type="file" id="input">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L7 8m5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
         <span class="pick">Choose a file</span>
         <span class="hint">or drop it here</span>
+        <p class="file" id="chosen" hidden></p>
       </label>
-      <p class="file" id="chosen" hidden></p>
       <div class="bar" id="bar" hidden><i id="fill"></i></div>
       <p class="msg" id="msg" role="status" hidden></p>
-      <div class="actions">
-        <button class="btn primary" id="send" disabled>Upload</button>
+      <div class="send">
+        <button class="pill" id="send" disabled>Upload</button>
       </div>
     </div>
 

@@ -1,7 +1,7 @@
 /*
- * Landing page only (index.html). Dark first: black sections with off-white ones in
- * between, one feature per section, the app's orange as the only accent. The docs and
- * upload pages keep style.css.
+ * Styles for every site page: the landing page (index.html), the MCP guide (mcp.html)
+ * and the upload page (upload.html). Dark first: black sections with off-white ones in
+ * between, one idea per section, the app's orange as the only accent.
  */
 :root {
   --black: #000; --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-3: #86868b;
