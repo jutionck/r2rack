@@ -99,10 +99,8 @@ Move is the first time r2rack writes to a server. Each file is deleted with SFTP
 - Unit: key mapping (nested folders, contents only, the root folder, spaces, non-ASCII), request checks, headers.
 - `real_server_copy_and_move` (ignored, `R2RACK_SSH_TEST`): a folder with a multipart file into the fake S3, a move that deletes the files and the emptied folders, and a file that changes after planning. Run with `USER=<you> R2RACK_SSH_TEST=<dir> cargo test real_server_ -- --ignored` against an sshd on 127.0.0.1:2222.
 
-### Still to do before release
-- Manual run on real R2 with a VPS: copy, move, Migrate, pause and resume mid file, then compare checksums after a round trip.
-- Landing page: the Servers section mentions copying to R2 (only when the release is out, since the site deploys on push); re-record `servers.mp4` if the change shows in it.
-- Release notes.
+### Release
+- Version 0.9.0, landing page copy (Servers and Migrate sections) and release notes ready. Still to do by hand: a run on real R2 with a VPS (copy, move, Migrate, pause and resume mid file, compare checksums after a round trip). `servers.mp4` still shows the old Servers flow, which stays true.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
