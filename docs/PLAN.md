@@ -68,8 +68,41 @@ src/ (React)
 - **Done (v0.7.0).** Edit metadata: Content-Type, Cache-Control, Content-Disposition, Content-Encoding, Content-Language and custom `x-amz-meta-*` values, for one file (current values shown) or many files and folders (only filled-in fields change, plus remove options). Each file gets a HEAD, then a CopyObject onto itself with the new headers (If-Match on the version read); files already matching are skipped; above 5 GiB the copy goes in parts. Runs as a saved transfer job. Copies (large server-side and between accounts) now carry all these headers, not only Content-Type.
 - **Done (v0.7.0).** Homebrew tap `jutionck/homebrew-tap` with an r2rack cask, updated by a workflow when a release is published.
 - **Done (v0.7.0).** Large preview: Space, double-click or "Open large" shows the file full window; arrow keys move through the files of the folder; text, images, video, audio and PDF.
-- **Done (v0.8.0).** Servers over SSH (SFTP), read only: `servers.rs` (russh + russh-sftp), login by key file, SSH agent or password (secrets in the keychain), host key checked against `known_hosts` or a fingerprint trusted in the form. Browser tree has a Servers group; `ServerView` browses, previews (text, plus media through the `srv` URI scheme with Range) and downloads files or folders as saved transfer jobs (`Spec::ServerDownload`).
-- Next: copy and move from a server into R2 (and a server as a Migrate source). Then more package managers (winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
+- **Done (v0.8.0).** Servers over SSH (SFTP), read only at the time: `servers.rs` (russh + russh-sftp), login by key file, SSH agent or password (secrets in the keychain), host key checked against `known_hosts` or a fingerprint trusted in the form. Browser tree has a Servers group; `ServerView` browses, previews (text, plus media through the `srv` URI scheme with Range) and downloads files or folders as saved transfer jobs (`Spec::ServerDownload`).
+- **Done (v0.9.0, not released yet).** Copy and move from a server into R2, and a server as a Migrate source. Built as planned below.
+- Next: more package managers (winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
+
+## Server to R2 (v0.9.0)
+
+### What the user gets
+- In the Browser, with a server open: check files or folders, then **Actions → Copy to R2…** or **Move to R2…** (also on right-click, and "Copy to R2" in the detail panel). `DestinationPicker` picks account, bucket and folder; a copy with existing keys gets `ConflictConfirm` (Replace / Skip existing / Cancel). The job runs in Transfers like any other: pause, resume after a restart, retry failed files.
+- On the Migrate page: a fourth source, **Server**: pick a server and browse to a folder (optionally its contents only), Scan shows files, size, what already exists and the estimated billed requests, then it runs as one saved job and checks the destination afterwards (size only). Migrate only copies.
+- Bytes go server → this computer → R2 (SFTP can't push to S3 by itself). The picker and Migrate say so in one line: "Files pass through this computer, so the speed depends on both connections."
+
+### Move deletes on the server (decided: yes)
+Move is the first time r2rack writes to a server. Each file is deleted with SFTP `remove` only after its upload finished; a failed delete fails that file ("copied, but it could not be deleted from the server"), so Retry uploads it again and tries the delete again. After a move with no failures the walked folders that are now empty are removed with `rmdir`, deepest first; a folder that still holds anything stays. A link to a file is uploaded as the file it points to, but move never deletes the link or its target. A move always asks first (`ServerMoveConfirm`): server name, file count and size, and Skip existing / Replace and move when keys already exist.
+
+### Rust
+1. **Shared walk** (`transfer/server_walk.rs`): `walk(conn, selections, canceled)` returns the files (path, size, mtime, reached through a link) and every folder walked. Links to files are followed, links to folders inside a selection are not. `ConnSource` gives jobs the app's SFTP connection per server (or a fixed one in tests) and drops a dead one after a failure. `server_download.rs` now uses the walk.
+2. **Upload engine** (`transfer/upload.rs`): `put(ctx, client, part_slots, bucket, item)` takes an `Item` (origin, key, size, `Headers`). The origin is a local file or a server file (`Origin::Server`); the same single PUT up to 8 MiB, multipart above, Content-MD5 on every request and abort on failure serve both. Server parts open their own handle, seek and read (30 s stall timeout per read), so parts of one file read in parallel; reads are retried like requests.
+3. **Changed files**: the file is checked (size, and for a server the modified time) before the first read and again before the PUT or CompleteMultipartUpload; a difference fails the file with "The file changed on the server while it was copying".
+4. **Spec and job** (`transfer/server_upload.rs`, `journal.rs`, `mod.rs`): `Spec::ServerUpload { req: ServerUploadRequest, entries: Vec<SrvEntry>, folders }`. `resolve()` gives the server's pseudo account as the job's source and the destination client; `launch` now takes the `AppHandle`. `job_done` holds the remote path; a resumed job skips finished files, a half-done multipart starts that file over. At most 4 files of one server job are read at once.
+5. **Plan step**: command `plan_server_upload(req)` → `PlanSummary` (existing keys via `upload::existing_keys`, estimates from `upload::ops`), then the shared `start_plan(plan_id, replace, verify)`. Keys are the remote path below `base` under the destination prefix; with `contents` and one folder, below that folder. Names over 1,024 bytes are rejected.
+6. **Headers**: Content-Type from the file name; the server's modified time as `x-amz-meta-mtime` (Unix seconds, the key rclone uses).
+
+### Frontend
+- `ServerView.tsx`: Actions menu, right-click entries, Copy to R2 in the detail panel, `ServerMoveConfirm`, lists again when a move from this server finishes. `ActionMenu` moved out of `Browser.tsx` into `src/components/ActionMenu.tsx`.
+- `DestinationPicker.tsx`: `source` optional, `fromServer` for the pass-through and move notes.
+- `Migrate.tsx`: `Source` kind `server` with `ServerSource` (server select, folder browser, contents only).
+
+### Tests
+- Unit: key mapping (nested folders, contents only, the root folder, spaces, non-ASCII), request checks, headers.
+- `real_server_copy_and_move` (ignored, `R2RACK_SSH_TEST`): a folder with a multipart file into the fake S3, a move that deletes the files and the emptied folders, and a file that changes after planning. Run with `USER=<you> R2RACK_SSH_TEST=<dir> cargo test real_server_ -- --ignored` against an sshd on 127.0.0.1:2222.
+
+### Still to do before release
+- Manual run on real R2 with a VPS: copy, move, Migrate, pause and resume mid file, then compare checksums after a round trip.
+- Landing page: the Servers section mentions copying to R2 (only when the release is out, since the site deploys on push); re-record `servers.mp4` if the change shows in it.
+- Release notes.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
