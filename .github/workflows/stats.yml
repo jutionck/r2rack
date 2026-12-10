@@ -29,7 +29,7 @@ jobs:
             git worktree add data origin/stats
           else
             git worktree add --detach data
-            cd data && git checkout --orphan stats && git rm -rq . && cd ..
+            git -C data switch --orphan stats
           fi
       - uses: actions/setup-node@v4
         with:
