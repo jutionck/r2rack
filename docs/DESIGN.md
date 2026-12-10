@@ -303,3 +303,8 @@ UI copy is English, in a plain, practical register, so the app works for anyone.
 - [ ] Checked at 900, 1000 and 1440 window widths, in both light and dark themes
 - [ ] New page uses `PageHeader` (drag region) and no tagline
 - [ ] The account dot appears wherever an account is named
+
+## Website
+
+The landing page (`site/index.html`, `site/home.css`) is dark first and follows a product-page rhythm: one idea per full-width section, black sections (`#000`, text `#f5f5f7`, secondary `#a1a1a6`) alternating with off-white ones (`#f5f5f7`, text `#1d1d1f`, secondary `#6e6e73`). Headlines are large (h1 up to 96px, h2 up to 64px, weight 600, tight tracking) and end without a period except where two short sentences stand together ("Every R2 account. One app"). The app's orange is the only accent: pill buttons with dark text, eyebrows and text links (`#c2560e` on light, `#ff9a47` on dark). Screenshots are the real app with the sample data, in the theme of their section, rounded 18px with a hairline and a soft shadow. Motion: sections fade and rise once when they enter, screenshots rise and scale from 96%, the "Why it exists" statement lights up sentence by sentence; nothing moves with `prefers-reduced-motion` or without JavaScript. The MCP guide and the upload page keep `site/style.css` (light/dark by system).
+
