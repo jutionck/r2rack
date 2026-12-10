@@ -53,7 +53,7 @@
     <section class="dark tight">
       <div class="wide figures" data-reveal>
         <div><b>1 app</b><span>for every account, each with its own token</span></div>
-        <div><b>0 servers</b><span>files go straight between your disk and R2</span></div>
+        <div><b>Direct</b><span>files go straight from your disk to R2 and back</span></div>
         <div><b>Class A</b><span>requests estimated before anything is copied</span></div>
         <div><b>MIT</b><span>free and open source</span></div>
       </div>
@@ -70,7 +70,7 @@
       <div class="wrap center" data-reveal>
         <p class="eyebrow accent">Browse and search</p>
         <h2>Every bucket, a click away</h2>
-        <p class="lead">All your accounts in one tree, with previews of images, video, PDFs and text, full window with one key. Search a folder and everything below it by name. It's listed once per session, so later searches cost nothing.</p>
+        <p class="lead">All your accounts in one tree, with previews of images, video, PDFs and text. Press Space to see a file full window. Search a folder and everything below it by name. r2rack lists it once per session, so later searches cost no extra requests.</p>
       </div>
       <div class="wide">
         <div class="shot" data-reveal><video class="clip" src="video/search.mp4" poster="video/search.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a bucket, typing final in the filter and pressing Enter to search its subfolders, then opening a result"></video></div>
@@ -118,7 +118,7 @@
       <div class="wrap center" data-reveal>
         <p class="eyebrow accent">Migrate</p>
         <h2>Move into R2 knowing the cost first</h2>
-        <p class="lead">From a folder on your computer, another R2 bucket, or Amazon S3, MinIO, Wasabi and Backblaze B2. The scan shows what's already there and how many billed requests it takes. When it's done, r2rack checks that every file arrived.</p>
+        <p class="lead">Copy from a folder on your computer, another R2 bucket, or Amazon S3, MinIO, Wasabi or Backblaze B2. The scan shows what's already there and how many billed requests it takes. When it's done, r2rack checks that every file arrived.</p>
       </div>
       <div class="wide">
         <div class="shot" data-reveal><video class="clip" src="video/migrate.mp4" poster="video/migrate.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Choosing a folder and a destination bucket, scanning to see files already there and the estimated requests, then a migration running to the end"></video></div>
@@ -130,7 +130,7 @@
       <div class="wrap center" data-reveal>
         <p class="eyebrow accent">Upload links</p>
         <h2>Let anyone send you a file</h2>
-        <p class="lead">Create a link for one file name that works for up to 7 days. The other person uploads from their browser straight into your bucket. No account, no app, nothing passes through a server of ours.</p>
+        <p class="lead">Create a link for one file name that works for up to 7 days. The other person uploads from their browser straight into your bucket. They don't need an account or the app, and the file never passes through a server of ours.</p>
       </div>
       <div class="wide">
         <div class="shot" data-reveal><img src="img/uploadlink-dark.png" width="2560" height="1600" alt="Upload link dialog with a file name, how long the link works and the link to copy" loading="lazy"></div>
@@ -170,7 +170,7 @@
         <div data-reveal>
           <p class="eyebrow accent">AI assistants · MCP</p>
           <h2>Ask Claude, Codex or Cursor about your buckets</h2>
-          <p class="lead">r2rack can let AI assistants read your accounts through MCP: list folders, find a file, read a config, make a download link or check usage. Read-only, off until you turn it on, and one click to connect.</p>
+          <p class="lead">r2rack can let AI assistants read your accounts through MCP: list folders, find a file, read a config, make a download link or check usage. It can't change anything, it's off until you turn it on, and connecting an assistant takes one click.</p>
           <div class="actions" style="justify-content:flex-start"><a class="more" href="mcp">Read the MCP guide</a></div>
         </div>
         <div class="chat" aria-label="Example conversation" data-reveal>
@@ -191,11 +191,11 @@
         <div class="center" data-reveal>
           <p class="eyebrow accent">Private by design</p>
           <h2>Your keys stay on your computer</h2>
-          <p class="lead">r2rack is a local app, not a service. There's no account to create and nothing between you and R2.</p>
+          <p class="lead">There's no r2rack account to create and no server of ours between you and R2.</p>
         </div>
         <div class="private" data-reveal>
-          <div><h3>Secrets in the OS keychain</h3><p>Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. Never in a file or a database.</p></div>
-          <div><h3>No server, no telemetry</h3><p>Files stream directly between your disk and <code>&lt;account&gt;.r2.cloudflarestorage.com</code> over HTTPS.</p></div>
+          <div><h3>Secrets in the OS keychain</h3><p>R2 keys and server passwords go in the Keychain on macOS, Credential Manager on Windows or Secret Service on Linux. Never in a file or a database.</p></div>
+          <div><h3>No server, no telemetry</h3><p>Files stream directly between your disk and <code>&lt;account&gt;.r2.cloudflarestorage.com</code> over HTTPS, or your own server over SSH.</p></div>
           <div><h3>Careful with your bill</h3><p>Listing is a billed Class A operation, so r2rack never refreshes in the background. Listings reload only when you ask.</p></div>
           <div><h3>Open source</h3><p>Every line is on GitHub under the MIT license. Read it, build it yourself, or send a fix.</p></div>
         </div>
@@ -243,7 +243,7 @@
     <section class="dark oss">
       <div class="wrap center" data-reveal>
         <p class="eyebrow accent">Open source</p>
-        <h2>Built in the open.<br>Help shape it</h2>
+        <h2>Built in the open.<br>Come help</h2>
         <p class="lead">Bug reports, ideas and pull requests are all welcome, and a star helps more people find it.</p>
         <div class="actions">
           <a class="pill" href="https://github.com/jutionck/r2rack">Star on GitHub</a>
