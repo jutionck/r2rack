@@ -34,6 +34,7 @@ nav .wide { display: flex; align-items: center; gap: 28px; height: 52px; }
 .links { display: flex; gap: 24px; margin-left: auto; font-size: 13px; }
 .links a { color: var(--ink-2); text-decoration: none; transition: color .15s ease-out; }
 .links a:hover, .links a[aria-current] { color: var(--ink); }
+.links .menu-dl { display: none; }
 .menu-btn { display: none; align-items: center; justify-content: center; width: 36px; height: 36px; margin-right: -8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
 .menu-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .menu-btn i { position: relative; display: block; width: 18px; height: 1.5px; background: currentColor; transition: background .2s ease-out; }
@@ -44,11 +45,12 @@ nav.open .menu-btn i { background: transparent; }
 nav.open .menu-btn i::before { transform: rotate(45deg); }
 nav.open .menu-btn i::after { transform: rotate(-45deg); }
 @media (max-width: 760px) {
-  .menu-btn { display: flex; }
-  nav .pill { margin-left: auto; }
+  .menu-btn { display: flex; margin-left: auto; }
+  nav .wide > .pill { display: none; }
   .links { display: none; }
   nav.open .links { display: flex; flex-direction: column; gap: 0; position: absolute; top: 100%; left: 0; right: 0; height: calc(100vh - 52px); height: calc(100dvh - 52px); padding: 16px 32px 48px; background: #000; overflow-y: auto; animation: menu-in .25s ease-out; }
   nav.open .links a { padding: 12px 0; font-size: 28px; font-weight: 600; letter-spacing: -.015em; color: var(--ink); border-bottom: 1px solid rgb(255 255 255 / .08); }
+  nav.open .links a.menu-dl { display: flex; margin-top: 32px; padding: 0; height: 48px; font-size: 17px; font-weight: 500; letter-spacing: 0; color: #141415; border: 0; }
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { nav.open .links { animation: none; } }
@@ -196,6 +198,16 @@ footer a { color: var(--ink-2); }
 .prose a { color: var(--accent); }
 .prose :not(pre) > code { background: rgb(0 0 0 / .06); padding: 2px 6px; border-radius: 6px; color: var(--fg); }
 .prose pre { margin: 20px 0 0; padding: 18px 20px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line); overflow-x: auto; font: 14px/1.6 var(--mono); color: var(--fg); }
+.codeblock { position: relative; margin: 20px 0 0; }
+.codeblock pre { margin: 0; padding-right: 88px; }
+.codeblock .copy { position: absolute; top: 10px; right: 10px; height: 28px; padding: 0 12px; border: 0; border-radius: 980px; background: var(--paper); color: var(--fg); font: 500 13px var(--sans); cursor: pointer; transition: background .15s ease-out, color .15s ease-out; }
+.codeblock .copy:hover { background: #e8e8ed; }
+.codeblock .copy.done { background: var(--brand); color: #141415; }
+@media (max-width: 600px) { .codeblock pre { padding: 48px 16px 16px; } }
+.codeblock .copy:focus-visible, .prose code.copyable:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.prose code.copyable { cursor: copy; transition: background .15s ease-out; }
+.prose code.copyable:hover { background: rgb(246 130 31 / .14); }
+.prose code.copyable.done { background: var(--brand); color: #141415; }
 .prose table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0 0; font-size: 15px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
 .prose th { text-align: left; font-weight: 600; color: var(--fg); padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .prose td { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--fg-2); vertical-align: top; }

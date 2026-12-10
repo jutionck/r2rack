@@ -24,6 +24,7 @@
         <a href="mcp.html" aria-current="page">AI assistants</a>
         <a href="./#private">Privacy</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
+        <a class="pill menu-dl" href="./#download">Download</a>
       </div>
       <a class="pill sm" href="./#download">Download</a>
       <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-links"><i></i></button>
@@ -160,6 +161,40 @@ printf &#x27;%s\n&#x27; \
   </footer>
 
   <script>
+    // Copy buttons on code examples, and click-to-copy on paths in tables.
+    (() => {
+      const copy = async (text, el, done) => {
+        try { await navigator.clipboard.writeText(text); } catch { return; }
+        const old = el.textContent;
+        el.classList.add("done");
+        if (done) el.textContent = done;
+        setTimeout(() => { el.classList.remove("done"); if (done) el.textContent = old; }, 1500);
+      };
+      document.querySelectorAll(".prose pre").forEach((pre) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "copy";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", "Copy code");
+        b.addEventListener("click", () => copy(pre.querySelector("code")?.innerText.trimEnd() ?? pre.innerText, b, "Copied"));
+        // Wrap it so the button stays put when the code scrolls sideways.
+        const box = document.createElement("div");
+        box.className = "codeblock";
+        pre.before(box);
+        box.append(pre, b);
+      });
+      document.querySelectorAll(".prose td code").forEach((c) => {
+        if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
+        c.classList.add("copyable");
+        c.title = "Click to copy";
+        c.tabIndex = 0;
+        c.setAttribute("role", "button");
+        const go = () => copy(c.textContent, c);
+        c.addEventListener("click", go);
+        c.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+      });
+    })();
+
     // Mark the section being read in the contents list.
     (() => {
       const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
