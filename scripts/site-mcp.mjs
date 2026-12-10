@@ -52,7 +52,7 @@ const page = `<!doctype html>
   <nav>
     <div class="wide">
       <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
-      <div class="links">
+      <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
         <a href="mcp.html" aria-current="page">AI assistants</a>
@@ -60,6 +60,7 @@ const page = `<!doctype html>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
       </div>
       <a class="pill sm" href="./#download">Download</a>
+      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-links"><i></i></button>
     </div>
   </nav>
 
@@ -103,6 +104,22 @@ ${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}<
         }
       }, { rootMargin: "-80px 0px -70% 0px" });
       document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
+  <script>
+    // Phone menu: the links open as a full-screen list under the bar.
+    (() => {
+      const nav = document.querySelector("nav"), btn = nav.querySelector(".menu-btn");
+      const set = (open) => {
+        nav.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open);
+        btn.setAttribute("aria-label", open ? "Close menu" : "Menu");
+        document.body.style.overflow = open ? "hidden" : "";
+      };
+      btn.addEventListener("click", () => set(!nav.classList.contains("open")));
+      nav.querySelectorAll(".links a").forEach((a) => a.addEventListener("click", () => set(false)));
+      addEventListener("keydown", (e) => e.key === "Escape" && nav.classList.contains("open") && (set(false), btn.focus()));
+      matchMedia("(min-width: 761px)").addEventListener("change", (e) => e.matches && set(false));
     })();
   </script>
 </body>
