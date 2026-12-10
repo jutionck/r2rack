@@ -22,7 +22,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const colors = Object.fromEntries(accounts.map((a) => [a.id, a.color]));
 
-  const active = jobs.filter((j) => !isFinished(j)).length;
+  const active = jobs.filter((j) => !isFinished(j) && j.status !== "paused").length;
   const downloaded = jobs.reduce((sum, j) => sum + (j.status === "canceled" ? 0 : j.bytesDone), 0);
   const knownBuckets = accounts.reduce((sum, a) => sum + (bucketCache.get(a.id)?.buckets.length ?? 0), 0);
 
