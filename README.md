@@ -16,13 +16,13 @@ Website: [r2rack.jutionck.com](https://r2rack.jutionck.com)
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-        <img alt="Dashboard with three accounts and recent transfers" src="docs/screenshots/dashboard-light.png">
+        <img alt="Dashboard with three accounts and storage and operations per account against its free tier" src="docs/screenshots/dashboard-light.png">
       </picture>
     </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/transfers-dark.png">
-        <img alt="Transfer queue with a ZIP download in progress and a folder sync that skipped unchanged files" src="docs/screenshots/transfers-light.png">
+        <img alt="Transfer queue with a migration uploading, a paused ZIP download, a copy between accounts and a folder sync that skipped unchanged files" src="docs/screenshots/transfers-light.png">
       </picture>
     </td>
   </tr>
