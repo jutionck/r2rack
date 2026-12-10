@@ -45,6 +45,9 @@ pub enum Spec {
         bucket: String,
         prefix: String,
         entries: Vec<delete::DelEntry>,
+        /// Delete the bucket itself once it's empty.
+        #[serde(default)]
+        delete_bucket: bool,
     },
 }
 
@@ -225,6 +228,7 @@ mod tests {
                 delete::DelEntry { key: "p/1".into(), size: 1 },
                 delete::DelEntry { key: "p/2".into(), size: 2 },
             ],
+            delete_bucket: false,
         };
         let running = job("run", Status::Running, 1, true);
         apply(&conn, Msg::Spec(Box::new(running), serde_json::to_string(&spec).unwrap())).unwrap();

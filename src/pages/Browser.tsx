@@ -15,6 +15,7 @@ import {
   FolderDown,
   Loader2,
   MoreHorizontal,
+  Plus,
   PencilLine,
   RefreshCw,
   Search,
@@ -31,6 +32,7 @@ import ConflictConfirm, { type WriteVerb } from "../components/ConflictConfirm";
 import DestinationPicker from "../components/DestinationPicker";
 import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
+import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
@@ -93,7 +95,17 @@ export default function Browser() {
         </section>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <AccountTree accounts={accounts} location={location} onSelect={navigate} />
+          <AccountTree
+            accounts={accounts}
+            location={location}
+            onSelect={navigate}
+            onBucketGone={(accountId, bucket) => {
+              if (session.location?.accountId === accountId && session.location.bucket === bucket) {
+                session.location = null;
+                setLocation(null);
+              }
+            }}
+          />
           <div className="flex min-w-0 flex-1 bg-surface">
             {location && account ? (
               <ObjectView
@@ -119,15 +131,26 @@ export default function Browser() {
 // Left panel: account → bucket tree
 // ---------------------------------------------------------------------------
 
+type BucketDialog =
+  | { kind: "new"; account: Account }
+  | { kind: "empty" | "delete"; account: Account; bucket: string };
+
 function AccountTree({
   accounts,
   location,
   onSelect,
+  onBucketGone,
 }: {
   accounts: Account[];
   location: Location | null;
   onSelect: (l: Location) => void;
+  /** A bucket was deleted; leave it if it's open. */
+  onBucketGone: (accountId: string, bucket: string) => void;
 }) {
+  const [dialog, setDialog] = useState<BucketDialog | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  /** Bucket jobs started here: job id → what to refresh when it ends. */
+  const bucketJobs = useRef(new Map<string, { accountId: string; bucket: string; deleted: boolean }>());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(session.expanded));
   const [buckets, setBuckets] = useState<Record<string, Load<BucketList>>>(() => {
     const init: Record<string, Load<BucketList>> = {};
@@ -153,6 +176,49 @@ function AccountTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // When a bucket delete finishes, the bucket list changes; an emptied bucket only loses its listings.
+  const goneRef = useRef(onBucketGone);
+  goneRef.current = onBucketGone;
+  useEffect(
+    () =>
+      onWriteFinished((job) => {
+        const b = bucketJobs.current.get(job.id);
+        if (!b) return;
+        bucketJobs.current.delete(job.id);
+        for (const k of listingCache.keys()) if (k.startsWith(`${b.accountId}\u0000${b.bucket}\u0000`)) listingCache.delete(k);
+        if (b.deleted && job.status === "done") {
+          goneRef.current(b.accountId, b.bucket);
+          load(b.accountId, true);
+          setNote(`Bucket ${b.bucket} deleted`);
+        }
+      }),
+    [load],
+  );
+
+  async function accountMenu(e: React.MouseEvent, a: Account) {
+    e.preventDefault();
+    const menu = await Menu.new({
+      items: [
+        await NativeItem.new({ text: "New bucket…", action: () => setDialog({ kind: "new", account: a }) }),
+        await NativeItem.new({ text: "Reload bucket list", action: () => load(a.id, true) }),
+      ],
+    });
+    await menu.popup();
+  }
+
+  async function bucketMenu(e: React.MouseEvent, a: Account, bucket: string) {
+    e.preventDefault();
+    const menu = await Menu.new({
+      items: [
+        await NativeItem.new({ text: "Open", action: () => onSelect({ accountId: a.id, bucket, prefix: "" }) }),
+        await PredefinedMenuItem.new({ item: "Separator" }),
+        await NativeItem.new({ text: "Empty bucket…", action: () => setDialog({ kind: "empty", account: a, bucket }) }),
+        await NativeItem.new({ text: "Delete bucket…", action: () => setDialog({ kind: "delete", account: a, bucket }) }),
+      ],
+    });
+    await menu.popup();
+  }
+
   function toggle(id: string) {
     const next = new Set(expanded);
     if (next.has(id)) next.delete(id);
@@ -166,6 +232,11 @@ function AccountTree({
 
   return (
     <aside className="w-56 shrink-0 overflow-auto border-r border-line bg-sunken px-2 py-3 xl:w-64">
+      {note && (
+        <Notice tone="ok" className="mb-2" onClose={() => setNote(null)}>
+          {note}
+        </Notice>
+      )}
       {accounts.map((a) => {
         const open = expanded.has(a.id);
         const state = buckets[a.id];
@@ -174,6 +245,7 @@ function AccountTree({
             <div className="group flex items-center gap-0.5">
               <button
                 onClick={() => toggle(a.id)}
+                onContextMenu={(e) => accountMenu(e, a)}
                 aria-expanded={open}
                 className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors duration-150 ease-out hover:bg-raised"
               >
@@ -184,6 +256,14 @@ function AccountTree({
                 <AccountDot color={a.color} />
                 <span className="truncate">{a.name}</span>
               </button>
+              <IconButton
+                size="sm"
+                label={`New bucket in ${a.name}`}
+                onClick={() => setDialog({ kind: "new", account: a })}
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              >
+                <Plus size={14} />
+              </IconButton>
               {open && state?.status !== "loading" && (
                 <IconButton
                   size="sm"
@@ -211,20 +291,30 @@ function AccountTree({
                   state.data.buckets.map((b) => {
                     const active = location?.accountId === a.id && location.bucket === b.name;
                     return (
-                      <button
-                        key={b.name}
-                        onClick={() => onSelect({ accountId: a.id, bucket: b.name, prefix: "" })}
-                        aria-current={active ? "page" : undefined}
-                        className={cx(
-                          "flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-8 text-left text-sm transition-colors duration-150 ease-out",
-                          active
-                            ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-line"
-                            : "text-fg-2 hover:bg-raised hover:text-fg",
-                        )}
-                      >
-                        <Database size={14} className="shrink-0 text-fg-3" />
-                        <span className="truncate">{b.name}</span>
-                      </button>
+                      <div key={b.name} className="group flex items-center gap-0.5">
+                        <button
+                          onClick={() => onSelect({ accountId: a.id, bucket: b.name, prefix: "" })}
+                          onContextMenu={(e) => bucketMenu(e, a, b.name)}
+                          aria-current={active ? "page" : undefined}
+                          className={cx(
+                            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pr-2 pl-8 text-left text-sm transition-colors duration-150 ease-out",
+                            active
+                              ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-line"
+                              : "text-fg-2 hover:bg-raised hover:text-fg",
+                          )}
+                        >
+                          <Database size={14} className="shrink-0 text-fg-3" />
+                          <span className="truncate">{b.name}</span>
+                        </button>
+                        <IconButton
+                          size="sm"
+                          label={`More for ${b.name}`}
+                          onClick={(e) => bucketMenu(e, a, b.name)}
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        >
+                          <MoreHorizontal size={14} />
+                        </IconButton>
+                      </div>
                     );
                   })}
                 {state?.status === "ok" && state.data.source === "manual" && (
@@ -235,6 +325,38 @@ function AccountTree({
           </div>
         );
       })}
+      {dialog?.kind === "new" && (
+        <NewBucketDialog
+          account={dialog.account}
+          onCancel={() => setDialog(null)}
+          onCreated={(name) => {
+            const id = dialog.account.id;
+            setDialog(null);
+            setNote(`Bucket ${name} created`);
+            if (!expanded.has(id)) toggle(id);
+            load(id, true);
+            onSelect({ accountId: id, bucket: name, prefix: "" });
+          }}
+        />
+      )}
+      {(dialog?.kind === "empty" || dialog?.kind === "delete") && (
+        <BucketConfirm
+          account={dialog.account}
+          bucket={dialog.bucket}
+          mode={dialog.kind}
+          onCancel={() => setDialog(null)}
+          onStarted={(job) => {
+            bucketJobs.current.set(job.id, {
+              accountId: dialog.account.id,
+              bucket: dialog.bucket,
+              deleted: dialog.kind === "delete",
+            });
+            upsertJob(job);
+            setDialog(null);
+            setNote(`${job.label}. Progress in Transfers`);
+          }}
+        />
+      )}
     </aside>
   );
 }

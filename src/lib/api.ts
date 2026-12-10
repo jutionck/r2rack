@@ -15,6 +15,8 @@ const REMOTE = new Set([
   "plan_rename",
   "get_usage",
   "create_share_link",
+  "create_bucket",
+  "plan_empty_bucket",
 ]);
 
 async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
@@ -292,6 +294,11 @@ export const api = {
   presignObject: (id: string, bucket: string, key: string, contentType?: string) =>
     invoke<string>("presign_object", { id, bucket, key, contentType: contentType ?? null }),
   /** A download link for sharing, valid for `secs` seconds (60 s to 7 days). */
+  /** Needs an Admin Read & Write token. */
+  createBucket: (id: string, name: string) => invoke<void>("create_bucket", { id, name }),
+  /** Lists the whole bucket; nothing is deleted until startPlan. With deleteBucket the bucket goes too. */
+  planEmptyBucket: (accountId: string, bucket: string, deleteBucket: boolean) =>
+    invoke<PlanSummary>("plan_empty_bucket", { accountId, bucket, deleteBucket }),
   /** Lists one object to check access; the secret is kept in Rust memory only. */
   checkS3Source: (input: SourceInput) => invoke<SourceInfo>("check_s3_source", { input }),
   createShareLink: (id: string, bucket: string, key: string, secs: number) =>

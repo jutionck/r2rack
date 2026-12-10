@@ -1,5 +1,6 @@
 mod accounts;
 mod browse;
+mod buckets;
 mod db;
 mod error;
 mod mcp;
@@ -76,6 +77,8 @@ pub fn run() {
             objects::presign_object,
             objects::preview_text,
             objects::create_share_link,
+            buckets::create_bucket,
+            transfer::plan_empty_bucket,
             s3_source::check_s3_source,
             transfer::pick_destination,
             transfer::enqueue_download,

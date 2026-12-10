@@ -523,11 +523,16 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                 let result = check_after(&ctx, &dst.client, &dst.bucket, &req.dst_prefix, expects).await;
                 finish(&ctx, result, verb);
             }
-            Spec::Delete { bucket, entries, .. } => {
+            Spec::Delete { bucket, entries, delete_bucket, .. } => {
                 let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
                 ctx.update(|j| j.status = Status::Running);
                 delete::run(&ctx, &r.client, &bucket, file_slots, entries).await;
-                finish(&ctx, Ok(()), "delete");
+                let result = if delete_bucket && !ctx.canceled() && ctx.snapshot().files_failed == 0 {
+                    crate::buckets::delete_empty(&r.client, &bucket).await
+                } else {
+                    Ok(())
+                };
+                finish(&ctx, result, "delete");
             }
         }
     });
@@ -951,9 +956,9 @@ pub async fn start_plan(
             let kept = entries.len() as u64;
             (Spec::Copy { req, entries, markers }, total, kept)
         }
-        Spec::Delete { account_id, bucket, prefix, entries } => {
+        Spec::Delete { account_id, bucket, prefix, entries, delete_bucket } => {
             let total = entries.len() as u64;
-            (Spec::Delete { account_id, bucket, prefix, entries }, total, total)
+            (Spec::Delete { account_id, bucket, prefix, entries, delete_bucket }, total, total)
         }
         Spec::Download { .. } => return Err(AppError::Invalid("Not a plan".into())),
     };
@@ -1003,7 +1008,39 @@ pub async fn plan_delete(
                 bucket,
                 prefix: base_prefix,
                 entries,
+                delete_bucket: false,
             },
+        },
+    );
+    Ok(summary)
+}
+
+/// Delete every object in a bucket and, with `delete_bucket`, the bucket after it.
+#[tauri::command]
+pub async fn plan_empty_bucket(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    account_id: String,
+    bucket: String,
+    delete_bucket: bool,
+) -> AppResult<PlanSummary> {
+    let (_, client) = account_client(app, account_id.clone()).await?;
+    let listing = copy::enumerate(&client, &bucket, "", &[String::new()], "").await?;
+    let mut entries: Vec<delete::DelEntry> =
+        listing.entries.iter().map(|e| delete::DelEntry { key: e.src_key.clone(), size: e.size }).collect();
+    let summary = summarize(entries.iter().map(|e| (e.key.as_str(), e.size)), &HashSet::new(), "", &[]);
+    entries.extend(listing.markers.into_iter().map(|key| delete::DelEntry { key, size: 0 }));
+    if entries.is_empty() && !delete_bucket {
+        return Err(AppError::Invalid(format!("{bucket} is already empty")));
+    }
+    let label = if delete_bucket { format!("Delete bucket {bucket}") } else { format!("Empty bucket {bucket}") };
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label,
+            existing: HashSet::new(),
+            work: Spec::Delete { account_id, bucket, prefix: String::new(), entries, delete_bucket },
         },
     );
     Ok(summary)
