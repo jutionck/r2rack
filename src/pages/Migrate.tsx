@@ -1,20 +1,34 @@
-// Migration wizard: copy a local folder, an R2 bucket or a bucket on another
-// S3-compatible service into R2, in four steps.
+// Migration wizard: copy a local folder, a folder on one of your servers, an R2
+// bucket or a bucket on another S3-compatible service into R2, in four steps.
 // It plans with the same commands as Browser upload/copy and runs as one saved
 // transfer job, so it pauses, resumes after a restart and retries like any other.
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Link } from "react-router";
-import { Database, Folder, HardDrive, Server } from "lucide-react";
+import { ArrowUp, Cloud, Database, Folder, HardDrive, Server as ServerIcon } from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import DestinationPicker from "../components/DestinationPicker";
-import { AccountDot, Button, EmptyState, Field, Notice, ProgressBar, Select, Spinner, cx, inputClass } from "../components/ui";
+import {
+  AccountDot,
+  Button,
+  EmptyState,
+  Field,
+  IconButton,
+  Notice,
+  ProgressBar,
+  Select,
+  Spinner,
+  cx,
+  inputClass,
+} from "../components/ui";
 import {
   api,
   errorMessage,
   type Account,
   type BucketList,
   type PlanSummary,
+  type Server,
+  type ServerDir,
   type SourceInfo,
   type SourceSet,
 } from "../lib/api";
@@ -26,9 +40,16 @@ import { useAccounts } from "../lib/useAccounts";
 type Source =
   | { kind: "local"; set: SourceSet; contents: boolean }
   | { kind: "r2"; accountId: string; bucket: string }
-  | { kind: "s3"; info: SourceInfo; prefix: string };
+  | { kind: "s3"; info: SourceInfo; prefix: string }
+  | { kind: "server"; server: Server; path: string; contents: boolean };
 
-type Kind = "local" | "r2" | "s3";
+type Kind = "local" | "server" | "r2" | "s3";
+
+const asDir = (p: string) => (p.endsWith("/") ? p : `${p}/`);
+const parentOf = (p: string) => {
+  const i = p.replace(/\/+$/, "").lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
+};
 
 const SUPER_SLURPER = "https://developers.cloudflare.com/r2/data-migration/super-slurper/";
 /** From here on a migration from S3 points to Super Slurper. */
@@ -97,6 +118,18 @@ export default function Migrate() {
       const p =
         source.kind === "local"
           ? await api.planUpload(source.set.token, dest.accountId, dest.bucket, dest.prefix, source.contents)
+          : source.kind === "server"
+            ? await api.planServerUpload({
+                mode: "copy",
+                serverId: source.server.id,
+                base: asDir(parentOf(source.path)),
+                selections: [asDir(source.path)],
+                contents: source.contents,
+                accountId: dest.accountId,
+                bucket: dest.bucket,
+                prefix: dest.prefix,
+                label: `${source.server.name}:${source.path} to ${dest.bucket}/${dest.prefix}`,
+              })
           : source.kind === "s3"
             ? await api.planCopy({
                 mode: "copy",
@@ -174,15 +207,25 @@ export default function Migrate() {
         ) : (
           <>
             <Step n={1} title="Source">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-2">
                 <KindOption
                   icon={<HardDrive size={16} />}
-                  title="Folder on this computer"
-                  hint="Or a mounted server folder"
+                  title="This computer"
+                  hint="A folder, or a mounted drive"
                   on={kind === "local"}
                   onClick={() => {
                     setKind("local");
                     if (source?.kind !== "local") changeSource(null);
+                  }}
+                />
+                <KindOption
+                  icon={<ServerIcon size={16} />}
+                  title="Server"
+                  hint="A folder over SSH"
+                  on={kind === "server"}
+                  onClick={() => {
+                    setKind("server");
+                    if (source?.kind !== "server") changeSource(null);
                   }}
                 />
                 <KindOption
@@ -196,7 +239,7 @@ export default function Migrate() {
                   }}
                 />
                 <KindOption
-                  icon={<Server size={16} />}
+                  icon={<Cloud size={16} />}
                   title="Other S3 service"
                   hint="Amazon S3, MinIO, Wasabi, B2"
                   on={kind === "s3"}
@@ -234,6 +277,11 @@ export default function Migrate() {
                     </label>
                   )}
                 </div>
+              ) : kind === "server" ? (
+                <ServerSource
+                  value={source?.kind === "server" ? source : null}
+                  onChange={(s) => changeSource(s ? { kind: "server", ...s } : null)}
+                />
               ) : kind === "s3" ? (
                 <S3Source
                   value={source?.kind === "s3" ? source : null}
@@ -260,8 +308,12 @@ export default function Migrate() {
                   Between accounts the data streams through this computer. Inside one account R2 copies on its side.
                 </p>
               )}
-              {source?.kind === "s3" && dest && (
-                <p className="mt-2 text-xs text-fg-3">The data streams through this computer</p>
+              {(source?.kind === "s3" || source?.kind === "server") && dest && (
+                <p className="mt-2 text-xs text-fg-3">
+                  {source.kind === "server"
+                    ? "Files pass through this computer, so the speed depends on both connections"
+                    : "The data streams through this computer"}
+                </p>
               )}
             </Step>
 
@@ -568,6 +620,149 @@ function S3Source({
         )}
       </div>
       {err && <Notice tone="error">{err}</Notice>}
+    </div>
+  );
+}
+
+type DirLoad = { status: "loading" } | { status: "ok"; data: ServerDir } | { status: "error"; error: string };
+
+/** A server and one of its folders. Listing server folders costs nothing. */
+function ServerSource({
+  value,
+  onChange,
+}: {
+  value: { server: Server; path: string; contents: boolean } | null;
+  onChange: (s: { server: Server; path: string; contents: boolean } | null) => void;
+}) {
+  const [servers, setServers] = useState<Server[] | null>(null);
+  const [serverId, setServerId] = useState(value?.server.id ?? "");
+  const [dir, setDir] = useState<DirLoad>({ status: "loading" });
+  const [path, setPath] = useState(value?.path ?? "");
+
+  useEffect(() => {
+    api
+      .listServers()
+      .then((list) => {
+        setServers(list);
+        if (!serverId && list.length > 0) setServerId(list[0].id);
+      })
+      .catch((e) => setDir({ status: "error", error: errorMessage(e) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!serverId) return;
+    let live = true;
+    setDir({ status: "loading" });
+    api
+      .listServerDir(serverId, path)
+      .then((data) => {
+        if (!live) return;
+        setDir({ status: "ok", data });
+        if (data.path !== path) setPath(data.path);
+      })
+      .catch((e) => live && setDir({ status: "error", error: errorMessage(e) }));
+    return () => {
+      live = false;
+    };
+  }, [serverId, path]);
+
+  const server = servers?.find((s) => s.id === serverId);
+  const current = dir.status === "ok" ? dir.data.path : path;
+  const chosen = value && value.server.id === serverId && value.path === current;
+  const go = (p: string) => {
+    if (value) onChange(null);
+    setPath(p);
+  };
+
+  if (servers && servers.length === 0) {
+    return (
+      <p className="mt-4 text-sm text-fg-2">
+        No servers yet.{" "}
+        <Link to="/accounts" className="font-medium text-brand-ink hover:underline">
+          Add one in Accounts
+        </Link>{" "}
+        with SSH access first
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-4 space-y-3">
+      <div>
+        <span className="text-xs font-medium text-fg-2">Server</span>
+        <Select
+          className="mt-1"
+          aria-label="Server"
+          value={serverId}
+          disabled={!servers}
+          placeholder={servers ? "Choose a server" : "Loading servers"}
+          options={(servers ?? []).map((s) => ({ value: s.id, label: s.name, leading: <AccountDot color={s.color} /> }))}
+          onChange={(id) => {
+            if (value) onChange(null);
+            setServerId(id);
+            setPath("");
+          }}
+        />
+      </div>
+      {serverId && (
+        <div className="overflow-hidden rounded-lg border border-line-strong">
+          <div className="flex h-9 items-center gap-1 border-b border-line px-1.5 text-sm">
+            <IconButton size="sm" label="Up one folder" disabled={current === "/" || !current} onClick={() => go(parentOf(current))}>
+              <ArrowUp size={14} />
+            </IconButton>
+            <span className="min-w-0 flex-1 truncate font-mono text-fg" title={current}>
+              {current || "…"}
+            </span>
+          </div>
+          <div className="h-44 overflow-auto p-1">
+            {dir.status === "loading" ? (
+              <div className="flex h-full items-center justify-center">
+                <Spinner label={path ? "Loading folder" : `Connecting to ${server?.name ?? "the server"}`} />
+              </div>
+            ) : dir.status === "error" ? (
+              <Notice tone="error">{dir.error}</Notice>
+            ) : dir.data.folders.length === 0 ? (
+              <p className="flex h-full items-center justify-center text-sm text-fg-3">
+                {count(dir.data.files.length, "file")}, no folders
+              </p>
+            ) : (
+              <ul className="space-y-0.5">
+                {dir.data.folders.map((f) => (
+                  <li key={f.path}>
+                    <button
+                      onClick={() => go(f.path)}
+                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-raised"
+                    >
+                      <Folder size={16} className="shrink-0 fill-sunken text-fg-2" />
+                      <span className="truncate">{f.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+      {server && dir.status === "ok" && (
+        <div className="flex items-center gap-3">
+          <Button
+            onClick={() => onChange({ server, path: current, contents: value?.contents ?? true })}
+            disabled={!!chosen}
+          >
+            {chosen ? "Folder chosen" : "Use this folder"}
+          </Button>
+          <span className="text-xs text-fg-3 tabular-nums">
+            {count(dir.data.folders.length, "folder")} · {count(dir.data.files.length, "file")} here
+          </span>
+        </div>
+      )}
+      {value && chosen && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={value.contents} onChange={(e) => onChange({ ...value, contents: e.target.checked })} />
+          Copy what's inside the folder, without the folder itself
+        </label>
+      )}
     </div>
   );
 }
