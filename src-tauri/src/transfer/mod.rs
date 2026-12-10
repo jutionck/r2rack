@@ -8,6 +8,7 @@ pub mod headers;
 pub mod journal;
 pub mod metadata;
 pub mod paths;
+pub mod server_download;
 #[cfg(test)]
 pub(crate) mod testkit;
 pub mod upload;
@@ -363,6 +364,29 @@ pub async fn pick_destination(
     Ok(Some(path))
 }
 
+/// Download files or folders from one of your servers to a destination picked in the dialog.
+#[tauri::command]
+pub async fn enqueue_server_download(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    req: server_download::ServerDownloadRequest,
+) -> AppResult<Job> {
+    if !matches!(req.mode, Mode::File | Mode::Folder) {
+        return Err(AppError::Invalid("Not a download".into()));
+    }
+    if req.selections.is_empty() {
+        return Err(AppError::Invalid("Nothing selected".into()));
+    }
+    if req.mode == Mode::File && (req.selections.len() != 1 || req.selections[0].ends_with('/')) {
+        return Err(AppError::Invalid("File mode takes exactly one file".into()));
+    }
+    if !transfers.picked.lock().unwrap().remove(&req.dest) {
+        return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
+    }
+    let label = req.label.clone();
+    start(&app, &transfers, Spec::ServerDownload { req }, label, 0, 0, false).await
+}
+
 #[tauri::command]
 pub async fn enqueue_download(
     app: AppHandle,
@@ -399,6 +423,7 @@ async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
             (account_id.clone(), None)
         }
         Spec::Copy { req, .. } => (req.src_account_id.clone(), Some(req.dst_account_id.clone())),
+        Spec::ServerDownload { .. } => return Err(AppError::Invalid("Not an R2 transfer".into())),
     };
     let (acc, client) = match spec {
         Spec::Copy { req: CopyRequest { src_external: Some(info), .. }, .. } => {
@@ -449,6 +474,7 @@ fn job_for(spec: &Spec, r: &Resolved, label: String, files_total: u64, files_ski
             j.target = Some(target(&r.acc, bucket, prefix));
             j
         }
+        Spec::ServerDownload { req } => new_job(req.mode, label, &r.acc, req.base.clone(), req.dest.clone()),
     };
     job.files_total = files_total;
     job.files_skipped = files_skipped;
@@ -466,6 +492,17 @@ async fn start(
     files_skipped: u64,
     verify: bool,
 ) -> AppResult<Job> {
+    if let Spec::ServerDownload { req } = &spec {
+        let acc = crate::servers::pseudo_account(app, &req.server_id)?;
+        let job = new_job(req.mode, label, &acc, req.base.clone(), req.dest.clone());
+        let mut job = Job { resumable: true, ..job };
+        job.files_total = files_total;
+        let ctx = register(transfers, &job);
+        let json = serde_json::to_string(&spec).map_err(|e| AppError::Other(e.to_string()))?;
+        let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
+        launch_server(app, transfers, ctx, spec);
+        return Ok(job);
+    }
     if let Some(info) = spec.external() {
         crate::s3_source::persist(app, info)?;
     }
@@ -477,6 +514,22 @@ async fn start(
     let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
     launch(transfers, ctx, spec, r, HashSet::new());
     Ok(job)
+}
+
+/// Run a server download in the background (it needs no R2 account).
+fn launch_server(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec) {
+    let Spec::ServerDownload { req } = spec else { return };
+    let job_slots = transfers.job_slots.clone();
+    let file_slots = transfers.file_slots.clone();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _slot = job_slots.acquire_owned().await;
+        if ctx.canceled() {
+            return;
+        }
+        let result = server_download::run(&ctx, &app, file_slots, &req).await;
+        finish(&ctx, result, "download");
+    });
 }
 
 /// Run a job in the background, skipping items in `done` (a resumed job).
@@ -551,6 +604,7 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                 metadata::run(&ctx, &r.client, &bucket, file_slots, entries, changes).await;
                 finish(&ctx, Ok(()), "update");
             }
+            Spec::ServerDownload { .. } => finish(&ctx, Err(AppError::Invalid("Not an R2 transfer".into())), "download"),
         }
     });
 }
@@ -981,7 +1035,7 @@ pub async fn start_plan(
             let total = entries.len() as u64;
             (Spec::Metadata { account_id, bucket, prefix, entries, changes }, total, total)
         }
-        Spec::Download { .. } => return Err(AppError::Invalid("Not a plan".into())),
+        Spec::Download { .. } | Spec::ServerDownload { .. } => return Err(AppError::Invalid("Not a plan".into())),
     };
     // Only uploads and plain copies are checked; a move or rename already removed sources.
     let verify = verify.unwrap_or(false)
@@ -1268,6 +1322,26 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         .map_err(|e| AppError::Other(e.to_string()))??
     };
     let spec = spec.ok_or_else(|| AppError::Invalid("This transfer can't be resumed".into()))?;
+    if matches!(spec, Spec::ServerDownload { .. }) {
+        c.cancel.store(false, Ordering::Relaxed);
+        c.paused.store(false, Ordering::Relaxed);
+        c.update(|j| {
+            j.status = Status::Queued;
+            j.error = None;
+            j.failures.clear();
+            j.files_failed = 0;
+            j.finished_at = None;
+            j.files_done = 0;
+            j.files_total = 0;
+            j.files_skipped = 0;
+            j.bytes_done = 0;
+            j.bytes_total = 0;
+            j.bytes_skipped = 0;
+        });
+        c.persist();
+        launch_server(&app, &transfers, c.clone(), spec);
+        return Ok(c.snapshot());
+    }
     let r = resolve(&app, &spec).await?;
 
     // Progress of what's already done; the rest is counted again as it runs.
@@ -1277,6 +1351,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         Spec::Copy { entries, .. } => done_of(entries.iter().map(|e| (&e.src_key, e.size)), &done),
         Spec::Delete { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
         Spec::Metadata { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
+        Spec::ServerDownload { .. } => (0, 0),
     };
     let download = matches!(spec, Spec::Download { .. });
     c.cancel.store(false, Ordering::Relaxed);

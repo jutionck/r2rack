@@ -305,6 +305,87 @@ export interface Ops {
   classB: number;
 }
 
+export type ServerAuth = "key" | "agent" | "password";
+
+/** One of your own servers, reached over SSH (SFTP). */
+export interface Server {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  auth: ServerAuth;
+  keyPath: string | null;
+  color: string;
+  /** Folder to open first; empty = the login's home folder. */
+  startDir: string;
+  /** Trusted host key fingerprint (SHA256:…), unless ~/.ssh/known_hosts has it. */
+  hostKey: string | null;
+  /** A password or key passphrase is in the keychain. */
+  hasSecret: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ServerInput {
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  auth: ServerAuth;
+  keyPath?: string | null;
+  /** Password or key passphrase; empty keeps the stored one. */
+  secret?: string | null;
+  clearSecret?: boolean;
+  color: string;
+  startDir: string;
+  hostKey?: string | null;
+}
+
+export interface ServerTest {
+  status: "ok" | "unknownHost" | "changedHost";
+  fingerprint: string | null;
+  home: string | null;
+}
+
+export interface ServerEntry {
+  name: string;
+  /** Absolute path on the server. */
+  path: string;
+  size: number;
+  modified: number | null;
+  /** A symbolic link. */
+  link: boolean;
+}
+
+export interface ServerDir {
+  path: string;
+  folders: ServerEntry[];
+  files: ServerEntry[];
+}
+
+export interface ServerFileInfo {
+  path: string;
+  size: number;
+  modified: number | null;
+  permissions: string | null;
+  uid: number | null;
+  gid: number | null;
+  contentType: string | null;
+}
+
+export interface ServerDownloadRequest {
+  serverId: string;
+  mode: "file" | "folder";
+  /** Remote folder stripped from paths (the folder shown). */
+  base: string;
+  /** Absolute paths; folders end with "/". */
+  selections: string[];
+  wrap: string | null;
+  dest: string;
+  label: string;
+}
+
 export interface DownloadRequest {
   accountId: string;
   bucket: string;
@@ -391,6 +472,20 @@ export const api = {
   pickDestination: (kind: PickKind, defaultName?: string) =>
     invoke<string | null>("pick_destination", { kind, defaultName: defaultName ?? null }),
   enqueueDownload: (req: DownloadRequest) => invoke<Job>("enqueue_download", { req }),
+
+  listServers: () => invoke<Server[]>("list_servers"),
+  createServer: (input: ServerInput) => invoke<Server>("create_server", { input }),
+  updateServer: (id: string, input: ServerInput) => invoke<Server>("update_server", { id, input }),
+  deleteServer: (id: string) => invoke<void>("delete_server", { id }),
+  testServer: (input: ServerInput, id?: string) => invoke<ServerTest>("test_server", { input, id: id ?? null }),
+  listSshKeys: () => invoke<string[]>("list_ssh_keys"),
+  pickSshKey: () => invoke<string | null>("pick_ssh_key"),
+  listServerDir: (id: string, path: string) => invoke<ServerDir>("list_server_dir", { id, path }),
+  serverFileInfo: (id: string, path: string) => invoke<ServerFileInfo>("server_file_info", { id, path }),
+  serverText: (id: string, path: string) => invoke<TextPreview>("server_text", { id, path }),
+  serverPreviewLink: (id: string, path: string) => invoke<string>("server_preview_link", { id, path }),
+  /** Only a destination picked with pickDestination is accepted. */
+  enqueueServerDownload: (req: ServerDownloadRequest) => invoke<Job>("enqueue_server_download", { req }),
   listTransfers: () => invoke<Job[]>("list_transfers"),
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
   pauseTransfer: (id: string) => invoke<void>("pause_transfer", { id }),

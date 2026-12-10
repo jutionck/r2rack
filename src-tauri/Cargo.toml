@@ -42,6 +42,8 @@ rmcp = { version = "3", features = ["server", "transport-io", "macros", "schemar
 dirs = "7"
 toml_edit = "0.25"
 tauri-plugin-clipboard-manager = "2"
+russh = "0.66"
+russh-sftp = "4"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

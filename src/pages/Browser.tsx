@@ -13,6 +13,7 @@ import {
   FileArchive,
   Folder,
   FolderDown,
+  HardDrive,
   Link2,
   Loader2,
   MoreHorizontal,
@@ -39,6 +40,8 @@ import QuickLook, { type LookItem } from "../components/QuickLook";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import BucketSettings from "../components/BucketSettings";
 import UploadLinkDialog from "../components/UploadLinkDialog";
+import ServerForm from "../components/ServerForm";
+import ServerView from "../components/ServerView";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import {
   api,
@@ -47,13 +50,24 @@ import {
   type BucketList,
   type PlanSummary,
   type SearchResult,
+  type Server,
   type SourceSet,
 } from "../lib/api";
-import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
+import {
+  bucketCache,
+  listingCache,
+  listingKey,
+  serverSession,
+  session,
+  type Listing,
+  type Location,
+  type ServerLocation,
+} from "../lib/browseCache";
 import { downloadBulk, downloadFile, type BulkDownload } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
 import { onWriteFinished, upsertJob } from "../lib/transfers";
 import { useAccounts } from "../lib/useAccounts";
+import { useServers } from "../lib/useServers";
 
 function useMediaQuery(query: string) {
   const [match, setMatch] = useState(() => window.matchMedia(query).matches);
@@ -74,12 +88,30 @@ type Load<T> = { status: "loading" } | { status: "error"; error: string } | { st
 
 export default function Browser() {
   const { accounts, loading, error } = useAccounts();
+  const { servers, loading: serversLoading, reload: reloadServers } = useServers();
   const [location, setLocation] = useState<Location | null>(session.location);
+  const [serverLoc, setServerLoc] = useState<ServerLocation | null>(serverSession.location);
 
   const navigate = useCallback((l: Location) => {
     session.location = l;
+    serverSession.location = null;
     setLocation(l);
+    setServerLoc(null);
   }, []);
+  const navigateServer = useCallback((l: ServerLocation) => {
+    serverSession.location = l;
+    session.location = null;
+    setServerLoc(l);
+    setLocation(null);
+  }, []);
+
+  const server = servers.find((s) => s.id === serverLoc?.serverId);
+  useEffect(() => {
+    if (!serversLoading && serverLoc && !server) {
+      serverSession.location = null;
+      setServerLoc(null);
+    }
+  }, [serversLoading, serverLoc, server]);
 
   // Drop a restored location whose account was deleted.
   const account = accounts.find((a) => a.id === location?.accountId);
@@ -98,13 +130,17 @@ export default function Browser() {
           {error}
         </Notice>
       )}
-      {!loading && accounts.length === 0 ? (
+      {!loading && !serversLoading && accounts.length === 0 && servers.length === 0 ? (
         <section className="p-8">
           <EmptyState title="No accounts yet">
             <Link to="/accounts" className="font-medium text-brand-ink hover:underline">
               Add an R2 account
             </Link>{" "}
-            to start browsing
+            to start browsing, or{" "}
+            <Link to="/accounts" className="font-medium text-brand-ink hover:underline">
+              a server
+            </Link>{" "}
+            you reach over SSH
           </EmptyState>
         </section>
       ) : (
@@ -113,6 +149,10 @@ export default function Browser() {
             accounts={accounts}
             location={location}
             onSelect={navigate}
+            servers={servers}
+            serverLoc={serverLoc}
+            onSelectServer={(id) => navigateServer({ serverId: id, path: "" })}
+            onServersChanged={reloadServers}
             onBucketGone={(accountId, bucket) => {
               if (session.location?.accountId === accountId && session.location.bucket === bucket) {
                 session.location = null;
@@ -121,7 +161,14 @@ export default function Browser() {
             }}
           />
           <div className="flex min-w-0 flex-1 bg-surface">
-            {location && account ? (
+            {serverLoc && server ? (
+              <ServerView
+                key={server.id + server.updatedAt}
+                server={server}
+                path={serverLoc.path}
+                onNavigate={(path) => navigateServer({ serverId: server.id, path })}
+              />
+            ) : location && account ? (
               <ObjectView
                 key={listingKey(location)}
                 account={account}
@@ -131,7 +178,7 @@ export default function Browser() {
               />
             ) : (
               <div className="flex flex-1 items-center justify-center text-sm text-fg-3">
-                Select a bucket on the left
+                Select a bucket or server on the left
               </div>
             )}
           </div>
@@ -154,15 +201,24 @@ function AccountTree({
   location,
   onSelect,
   onBucketGone,
+  servers,
+  serverLoc,
+  onSelectServer,
+  onServersChanged,
 }: {
   accounts: Account[];
   location: Location | null;
   onSelect: (l: Location) => void;
+  servers: Server[];
+  serverLoc: ServerLocation | null;
+  onSelectServer: (id: string) => void;
+  onServersChanged: () => void;
   /** A bucket was deleted; leave it if it's open. */
   onBucketGone: (accountId: string, bucket: string) => void;
 }) {
   const [dialog, setDialog] = useState<BucketDialog | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [serverForm, setServerForm] = useState<{ server?: Server } | null>(null);
   /** Bucket jobs started here: job id → what to refresh when it ends. */
   const bucketJobs = useRef(new Map<string, { accountId: string; bucket: string; deleted: boolean }>());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(session.expanded));
@@ -229,6 +285,17 @@ function AccountTree({
         await PredefinedMenuItem.new({ item: "Separator" }),
         await NativeItem.new({ text: "Empty bucket…", action: () => setDialog({ kind: "empty", account: a, bucket }) }),
         await NativeItem.new({ text: "Delete bucket…", action: () => setDialog({ kind: "delete", account: a, bucket }) }),
+      ],
+    });
+    await menu.popup();
+  }
+
+  async function serverMenu(e: React.MouseEvent, s: Server) {
+    e.preventDefault();
+    const menu = await Menu.new({
+      items: [
+        await NativeItem.new({ text: "Open", action: () => onSelectServer(s.id) }),
+        await NativeItem.new({ text: "Edit server…", action: () => setServerForm({ server: s }) }),
       ],
     });
     await menu.popup();
@@ -340,6 +407,67 @@ function AccountTree({
           </div>
         );
       })}
+      <div className="group mt-4 flex h-8 items-center gap-0.5 pl-2">
+        <span className="flex-1 text-xs font-medium text-fg-3">Servers</span>
+        <IconButton
+          size="sm"
+          label="Add server"
+          onClick={() => setServerForm({})}
+          className={cx(servers.length > 0 && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+        >
+          <Plus size={14} />
+        </IconButton>
+      </div>
+      {servers.length === 0 && (
+        <button
+          onClick={() => setServerForm({})}
+          className="flex h-8 w-full items-center rounded-md px-2 text-left text-xs text-fg-3 hover:bg-raised hover:text-fg-2"
+        >
+          Add a server you reach over SSH
+        </button>
+      )}
+      {servers.map((s) => {
+        const active = serverLoc?.serverId === s.id;
+        return (
+          <div key={s.id} className="group mb-0.5 flex items-center gap-0.5">
+            <button
+              onClick={() => onSelectServer(s.id)}
+              onContextMenu={(e) => serverMenu(e, s)}
+              aria-current={active ? "page" : undefined}
+              title={`${s.username}@${s.host}`}
+              className={cx(
+                "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150 ease-out",
+                active
+                  ? "bg-surface font-medium text-fg shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-line"
+                  : "font-medium hover:bg-raised",
+              )}
+            >
+              <HardDrive size={14} className="shrink-0 text-fg-3" />
+              <AccountDot color={s.color} />
+              <span className="truncate">{s.name}</span>
+            </button>
+            <IconButton
+              size="sm"
+              label={`More for ${s.name}`}
+              onClick={(e) => serverMenu(e, s)}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <MoreHorizontal size={14} />
+            </IconButton>
+          </div>
+        );
+      })}
+      {serverForm && (
+        <ServerForm
+          server={serverForm.server}
+          onClose={() => setServerForm(null)}
+          onSaved={(s) => {
+            setServerForm(null);
+            onServersChanged();
+            if (!serverForm.server) onSelectServer(s.id);
+          }}
+        />
+      )}
       {dialog?.kind === "new" && (
         <NewBucketDialog
           account={dialog.account}

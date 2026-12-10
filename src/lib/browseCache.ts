@@ -34,3 +34,12 @@ export function forgetAccount(accountId: string) {
   session.expanded.delete(accountId);
   if (session.location?.accountId === accountId) session.location = null;
 }
+
+export interface ServerLocation {
+  serverId: string;
+  /** Absolute folder path; "" = the server's start folder. */
+  path: string;
+}
+
+/** Last opened server folder (only one of this and `session.location` is set). */
+export const serverSession: { location: ServerLocation | null } = { location: null };

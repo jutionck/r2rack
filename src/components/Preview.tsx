@@ -38,13 +38,17 @@ export default function Preview({
   objectKey,
   name,
   large = false,
+  serverId,
 }: {
   kind: Kind;
   accountId: string;
   bucket: string;
+  /** Object key, or the file's path when `serverId` is set. */
   objectKey: string;
   name: string;
   large?: boolean;
+  /** Read from one of your servers instead of R2. */
+  serverId?: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [text, setText] = useState<TextPreview | null>(null);
@@ -56,8 +60,11 @@ export default function Preview({
     setError(null);
     if (kind === "none") return;
     let live = true;
-    const p =
-      kind === "text"
+    const p = serverId
+      ? kind === "text"
+        ? api.serverText(serverId, objectKey).then((t) => live && setText(t))
+        : api.serverPreviewLink(serverId, objectKey).then((u) => live && setUrl(u))
+      : kind === "text"
         ? api.previewText(accountId, bucket, objectKey).then((t) => live && setText(t))
         : api
             .presignObject(accountId, bucket, objectKey, kind === "pdf" ? "application/pdf" : undefined)
@@ -66,7 +73,7 @@ export default function Preview({
     return () => {
       live = false;
     };
-  }, [kind, accountId, bucket, objectKey]);
+  }, [kind, accountId, bucket, objectKey, serverId]);
 
   if (kind === "none") {
     return (

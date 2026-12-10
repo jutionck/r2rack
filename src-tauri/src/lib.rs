@@ -12,6 +12,7 @@ mod r2_client;
 mod s3_source;
 mod search;
 mod secrets;
+mod servers;
 mod time;
 mod transfer;
 mod usage;
@@ -34,6 +35,13 @@ pub fn run() {
         .manage(transfer::Transfers::default())
         .manage(s3_source::S3Sources::default())
         .manage(search::SearchIndexes::default())
+        .manage(servers::Servers::default())
+        .register_asynchronous_uri_scheme_protocol(servers::PREVIEW_SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(servers::serve_preview(app, request).await);
+            });
+        })
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -68,6 +76,18 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            servers::list_servers,
+            servers::create_server,
+            servers::update_server,
+            servers::delete_server,
+            servers::test_server,
+            servers::list_ssh_keys,
+            servers::pick_ssh_key,
+            servers::list_server_dir,
+            servers::server_file_info,
+            servers::server_text,
+            servers::server_preview_link,
+            transfer::enqueue_server_download,
             accounts::list_accounts,
             accounts::create_account,
             accounts::update_account,

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, headers, metadata, upload};
+use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, headers, metadata, server_download, upload};
 use crate::accounts::AppState;
 use crate::error::AppResult;
 
@@ -55,6 +55,10 @@ pub enum Spec {
         prefix: String,
         entries: Vec<metadata::MetaEntry>,
         changes: headers::MetaChanges,
+    },
+    /// From one of your own servers over SFTP to this computer.
+    ServerDownload {
+        req: server_download::ServerDownloadRequest,
     },
 }
 

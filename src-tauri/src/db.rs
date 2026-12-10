@@ -34,6 +34,23 @@ const MIGRATIONS: &[&str] = &[
         key    TEXT NOT NULL,
         PRIMARY KEY (job_id, key)
     ) WITHOUT ROWID;",
+    // v5: your own servers over SSH. A password or key passphrase lives in the keychain
+    // (user `server:<id>`); `host_key` is the trusted public fingerprint.
+    "CREATE TABLE servers (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        host       TEXT NOT NULL,
+        port       INTEGER NOT NULL DEFAULT 22,
+        username   TEXT NOT NULL,
+        auth       TEXT NOT NULL,
+        key_path   TEXT,
+        color      TEXT NOT NULL,
+        start_dir  TEXT NOT NULL DEFAULT '',
+        host_key   TEXT,
+        has_secret INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );",
 ];
 
 /// Setting key: AI assistants may read accounts through `r2rack mcp`.

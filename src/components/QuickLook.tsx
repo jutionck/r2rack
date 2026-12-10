@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import Preview, { kindOf } from "./Preview";
 import { Spinner, cx } from "./ui";
 import { api, errorMessage } from "../lib/api";
-import { downloadFile } from "../lib/download";
+import { downloadFile, downloadServerFile } from "../lib/download";
 import { formatBytes } from "../lib/format";
 
 export interface LookItem {
@@ -24,7 +24,10 @@ export default function QuickLook({
   index,
   onIndex,
   onClose,
+  serverId,
 }: {
+  /** Show files from one of your servers; item keys are then paths. */
+  serverId?: string;
   accountId: string;
   bucket: string;
   items: LookItem[];
@@ -39,14 +42,13 @@ export default function QuickLook({
   // The extension usually decides the preview; the Content-Type settles the rest.
   useEffect(() => {
     let live = true;
-    api
-      .headObject(accountId, bucket, item.key)
+    (serverId ? api.serverFileInfo(serverId, item.key) : api.headObject(accountId, bucket, item.key))
       .then((m) => live && setContentType({ key: item.key, type: m.contentType }))
       .catch(() => live && setContentType({ key: item.key, type: null }));
     return () => {
       live = false;
     };
-  }, [accountId, bucket, item.key]);
+  }, [accountId, bucket, item.key, serverId]);
 
   const known = contentType?.key === item.key;
   const fromName = kindOf(item.name, null);
@@ -75,7 +77,9 @@ export default function QuickLook({
 
   async function download() {
     try {
-      const job = await downloadFile(accountId, bucket, item.key, item.name);
+      const job = serverId
+        ? await downloadServerFile(serverId, item.key, item.name)
+        : await downloadFile(accountId, bucket, item.key, item.name);
       if (job) setNote(`Added to Transfers: ${job.label}`);
     } catch (e) {
       setNote(errorMessage(e));
@@ -135,7 +139,7 @@ export default function QuickLook({
         {waiting ? (
           <Spinner />
         ) : (
-          <Preview key={item.key} kind={kind} accountId={accountId} bucket={bucket} objectKey={item.key} name={item.name} large />
+          <Preview key={item.key} kind={kind} serverId={serverId} accountId={accountId} bucket={bucket} objectKey={item.key} name={item.name} large />
         )}
         <button className={cx(side, "right-4")} onClick={() => go(1)} disabled={index === items.length - 1} aria-label="Next file">
           <ChevronRight size={20} />

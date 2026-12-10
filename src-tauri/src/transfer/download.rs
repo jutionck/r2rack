@@ -61,7 +61,7 @@ where
     }
 }
 
-fn io_fail(e: std::io::Error) -> Fail {
+pub(super) fn io_fail(e: std::io::Error) -> Fail {
     Fail::Fatal(format!("Could not write the file: {e}"))
 }
 
@@ -72,13 +72,13 @@ fn io_err(e: std::io::Error) -> AppError {
 /// Temp file next to the target. The random part keeps it from colliding with a real
 /// object named `x.part` or with another task, and `create_new` refuses to follow a
 /// symlink planted at that name.
-fn part_path(p: &Path) -> PathBuf {
+pub(super) fn part_path(p: &Path) -> PathBuf {
     let mut s = p.as_os_str().to_owned();
     s.push(format!(".{}.part", &uuid::Uuid::new_v4().simple().to_string()[..8]));
     PathBuf::from(s)
 }
 
-async fn create_part(part: &Path) -> std::io::Result<BufWriter<tokio::fs::File>> {
+pub(super) async fn create_part(part: &Path) -> std::io::Result<BufWriter<tokio::fs::File>> {
     let f = tokio::fs::OpenOptions::new().write(true).create_new(true).open(part).await?;
     Ok(BufWriter::with_capacity(WRITE_BUF, f))
 }
@@ -149,7 +149,9 @@ pub async fn run(
         Mode::File => run_file(ctx, client, file_slots, &req.bucket, &entries[0], dest).await,
         Mode::Folder => run_folder(ctx, client, file_slots, &req.bucket, entries, dest).await,
         Mode::Zip => run_zip(ctx, client, file_slots, &req.bucket, entries, dest).await,
-        Mode::Upload | Mode::Copy | Mode::Move | Mode::Rename | Mode::Delete | Mode::Metadata => Err(AppError::Invalid("Not a download".into())),
+        Mode::Upload | Mode::Copy | Mode::Move | Mode::Rename | Mode::Delete | Mode::Metadata => {
+            Err(AppError::Invalid("Not a download".into()))
+        }
     }
 }
 
