@@ -17,6 +17,9 @@ const REMOTE = new Set([
   "create_share_link",
   "create_bucket",
   "search_objects",
+  "get_bucket_settings",
+  "save_bucket_cors",
+  "save_bucket_lifecycle",
   "plan_empty_bucket",
 ]);
 
@@ -104,6 +107,30 @@ export interface ObjectEntry {
   size: number;
   lastModified: number | null;
   etag: string | null;
+}
+
+export interface CorsRule {
+  allowedOrigins: string[];
+  allowedMethods: string[];
+  allowedHeaders: string[];
+  exposeHeaders: string[];
+  maxAgeSeconds: number | null;
+}
+
+export interface LifecycleRule {
+  id: string;
+  /** Folder the rule applies to; "" is the whole bucket. */
+  prefix: string;
+  enabled: boolean;
+  expireDays: number | null;
+  abortUploadDays: number | null;
+  /** Has parts r2rack doesn't edit; saved back unchanged. */
+  locked: boolean;
+}
+
+export interface BucketSettings {
+  cors: CorsRule[];
+  lifecycle: LifecycleRule[];
 }
 
 /** Search below a folder; `name` of each match is its path below that folder. */
@@ -309,6 +336,13 @@ export const api = {
   searchObjects: (id: string, bucket: string, prefix: string, query: string, more = false, refresh = false) =>
     invoke<SearchResult>("search_objects", { id, bucket, prefix, query, more, refresh }),
   forgetSearch: (id: string, bucket: string) => invoke<void>("forget_search", { id, bucket }),
+  getBucketSettings: (id: string, bucket: string) => invoke<BucketSettings>("get_bucket_settings", { id, bucket }),
+  /** An empty list removes the bucket's CORS configuration. */
+  saveBucketCors: (id: string, bucket: string, rules: CorsRule[]) =>
+    invoke<void>("save_bucket_cors", { id, bucket, rules }),
+  /** Locked rules are kept exactly as they are on the bucket. An empty list removes all rules. */
+  saveBucketLifecycle: (id: string, bucket: string, rules: LifecycleRule[]) =>
+    invoke<void>("save_bucket_lifecycle", { id, bucket, rules }),
   /** Needs an Admin Read & Write token. */
   createBucket: (id: string, name: string) => invoke<void>("create_bucket", { id, name }),
   /** Lists the whole bucket; nothing is deleted until startPlan. With deleteBucket the bucket goes too. */

@@ -33,6 +33,7 @@ import DestinationPicker from "../components/DestinationPicker";
 import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
+import BucketSettings from "../components/BucketSettings";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import {
   api,
@@ -141,7 +142,7 @@ export default function Browser() {
 
 type BucketDialog =
   | { kind: "new"; account: Account }
-  | { kind: "empty" | "delete"; account: Account; bucket: string };
+  | { kind: "empty" | "delete" | "settings"; account: Account; bucket: string };
 
 function AccountTree({
   accounts,
@@ -219,6 +220,7 @@ function AccountTree({
     const menu = await Menu.new({
       items: [
         await NativeItem.new({ text: "Open", action: () => onSelect({ accountId: a.id, bucket, prefix: "" }) }),
+        await NativeItem.new({ text: "Settings…", action: () => setDialog({ kind: "settings", account: a, bucket }) }),
         await PredefinedMenuItem.new({ item: "Separator" }),
         await NativeItem.new({ text: "Empty bucket…", action: () => setDialog({ kind: "empty", account: a, bucket }) }),
         await NativeItem.new({ text: "Delete bucket…", action: () => setDialog({ kind: "delete", account: a, bucket }) }),
@@ -346,6 +348,9 @@ function AccountTree({
             onSelect({ accountId: id, bucket: name, prefix: "" });
           }}
         />
+      )}
+      {dialog?.kind === "settings" && (
+        <BucketSettings account={dialog.account} bucket={dialog.bucket} onClose={() => setDialog(null)} />
       )}
       {(dialog?.kind === "empty" || dialog?.kind === "delete") && (
         <BucketConfirm

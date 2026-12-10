@@ -1,5 +1,6 @@
 mod accounts;
 mod browse;
+mod bucket_settings;
 mod buckets;
 mod db;
 mod error;
@@ -80,6 +81,9 @@ pub fn run() {
             objects::preview_text,
             objects::create_share_link,
             buckets::create_bucket,
+            bucket_settings::get_bucket_settings,
+            bucket_settings::save_bucket_cors,
+            bucket_settings::save_bucket_lifecycle,
             search::search_objects,
             search::forget_search,
             transfer::plan_empty_bucket,
