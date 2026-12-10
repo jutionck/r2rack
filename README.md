@@ -35,6 +35,7 @@ Available now:
 - Add any number of R2 accounts, each with its own color, and test the connection before saving
 - Browse buckets and folders across all accounts, with filtering and paginated listings, and search a folder with all its subfolders by name (listed once per session, so later searches are free)
 - Preview images, video, audio, PDFs and text files, in the side panel or full window (Space or double-click, arrow keys for the next file)
+- Browse with the keyboard: arrow keys move through the list, Enter opens a folder or shows a file large, Backspace goes up
 - Download a single file, a whole folder (kept in sync: unchanged files are skipped), or many files as one ZIP
 - Upload files or whole folders with the Upload button or by dragging them onto the window. Large files go up in parts, and r2rack asks before replacing objects that already exist
 - Copy or move files and folders to another folder, bucket or account. Inside one account R2 copies on its side; between accounts the data streams through your computer
