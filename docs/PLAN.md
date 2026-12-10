@@ -63,7 +63,8 @@ src/ (React)
 - **Done.** Native right-click menu in the Browser, with share links that work for 1 hour, 1 day or 7 days.
 - **In progress (v0.6.0).** Bucket management: create a bucket, empty one (a normal delete job in Transfers), and delete one (empties it, aborts unfinished multipart uploads, then DeleteBucket; asks for the bucket name).
 - **In progress (v0.6.0).** Search below a folder: one recursive listing into a session index (up to 100,000 files per pass, "Search further" continues), words matched anywhere in the path, results act like normal rows. Indexes are dropped when a write into the bucket finishes.
-- Next ideas: bucket settings (CORS, lifecycle), upload links. Small items are tracked as `good first issue` on GitHub.
+- **In progress (v0.6.0).** Bucket settings: CORS rules (origins, methods, headers, max age, a preset for browser uploads) and lifecycle rules (folder, on/off, delete after N days, cancel unfinished uploads after N days). Rules with parts r2rack can't edit are kept unchanged.
+- Next ideas: upload links. Small items are tracked as `good first issue` on GitHub.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
