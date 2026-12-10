@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>r2rack · Manage many Cloudflare R2 accounts from one desktop app</title>
-  <meta name="description" content="Free, open-source desktop app for Cloudflare R2. Browse every account, download whole folders or ZIPs, upload, copy between accounts and see usage, without logging in to the dashboard.">
+  <meta name="description" content="Free, open-source desktop app for Cloudflare R2. Browse and search every account, download whole folders or ZIPs, upload, copy and migrate between accounts, share upload links and see usage, without logging in to the dashboard.">
   <meta property="og:title" content="r2rack">
   <meta property="og:description" content="Manage many Cloudflare R2 accounts from one desktop app. Free and open source.">
   <meta property="og:image" content="https://r2rack.jutionck.com/img/browser-dark.png">
@@ -12,179 +12,252 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://r2rack.jutionck.com/">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
+  <meta name="theme-color" content="#000000">
+  <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
   <nav>
-    <div class="wrap">
-      <a class="logo" href="#" aria-label="r2rack home">
-        <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>
-        r2rack
-      </a>
+    <div class="wide">
+      <a class="logo" href="#" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links">
         <a href="#features">Features</a>
+        <a href="#migrate">Migrate</a>
         <a href="#ai">AI assistants</a>
         <a href="#private">Privacy</a>
-        <a href="#download">Download</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
       </div>
-      <a class="btn sm" href="#download">Download</a>
+      <a class="pill sm" href="#download">Download</a>
     </div>
   </nav>
 
   <main>
-    <header class="hero wrap">
-      <h1>Every Cloudflare R2 account, in one desktop app</h1>
-      <p class="lead">Browse your buckets, download whole folders or a ZIP, upload, and copy between accounts, without logging in to the Cloudflare dashboard. Free and open source.</p>
-      <div class="actions">
-        <a class="btn primary" id="dl-main" href="#download">Download</a>
-        <a class="btn" href="https://github.com/jutionck/r2rack">View on GitHub</a>
+    <header class="dark hero">
+      <div class="wrap center">
+        <p class="eyebrow">r2rack</p>
+        <h1>Every R2 account.<br>One app</h1>
+        <p class="lead">Browse, search, download, upload, copy and migrate across all your Cloudflare R2 accounts, without logging in to the dashboard. Free and open source.</p>
+        <div class="actions">
+          <a class="pill" id="dl-main" href="#download">Download</a>
+          <a class="more" href="https://github.com/jutionck/r2rack">View on GitHub</a>
+        </div>
+        <p class="meta" id="dl-meta">macOS, Windows and Linux · MIT license</p>
       </div>
-      <p class="meta" id="dl-meta">macOS, Windows and Linux · MIT license</p>
-      <div class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="img/browser-dark.png">
-          <img src="img/browser-light.png" width="2560" height="1600" alt="r2rack browsing a bucket with folders, files and an image preview">
-        </picture>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/browser-dark.png" width="2560" height="1600" alt="r2rack browsing a bucket with folders, files and an image preview"></div>
       </div>
     </header>
 
-    <section class="wrap" id="why">
-      <p class="eyebrow">Why it exists</p>
-      <h2>R2 is a good home for app uploads. Getting them back out shouldn't be a chore</h2>
-      <div class="story">
-        <div><span class="n">01</span><h3>Storage fills up</h3><p>Projects keep uploading, so sooner or later old files need a backup before they're cleaned up.</p></div>
-        <div><span class="n">02</span><h3>No bulk download</h3><p>The dashboard is great for a few files, but downloading a whole folder or a ZIP of hundreds of files is hard.</p></div>
-        <div><span class="n">03</span><h3>Many accounts</h3><p>Personal, work, clients. Switching logins to find one file gets old fast.</p></div>
+    <section class="dark tight">
+      <div class="wide figures" data-reveal>
+        <div><b>1 app</b><span>for every account, each with its own token</span></div>
+        <div><b>0 servers</b><span>files go straight between your disk and R2</span></div>
+        <div><b>Class A</b><span>requests estimated before anything is copied</span></div>
+        <div><b>MIT</b><span>free and open source</span></div>
       </div>
     </section>
 
-    <section class="wrap" id="features">
-      <p class="eyebrow">What it does</p>
-      <h2>Everything you do with files, for every account at once</h2>
-      <div class="feats">
-        <div class="feat"><h3>Download folders and ZIPs</h3><p>Sync a folder to your disk and skip files that are already there, or stream hundreds of files into one ZIP.</p></div>
-        <div class="feat"><h3>Upload by dragging</h3><p>Drop files or whole folders on the window. Big files go up in parts, and r2rack asks before replacing anything.</p></div>
-        <div class="feat"><h3>Copy between accounts</h3><p>Copy or move to another folder, bucket or Cloudflare account. Inside one account, R2 copies on its side.</p></div>
-        <div class="feat"><h3>Migrate into R2</h3><p>Bring a folder from your computer, another R2 bucket or an S3-compatible service. A scan shows the cost first, and a check at the end confirms every file arrived.</p></div>
-        <div class="feat"><h3>Pause and pick up later</h3><p>Transfers can be paused, and they come back after a restart with only the files that aren't done yet. Failed files can be retried.</p></div>
-        <div class="feat"><h3>Share with a link</h3><p>Right-click a file to copy a download link that works for 1 hour, 1 day or 7 days.</p></div>
-        <div class="feat"><h3>Rename and delete</h3><p>Rename files and folders in place. Deletes always show how many files and how much data will go.</p></div>
-        <div class="feat"><h3>See your usage</h3><p>Storage per bucket and Class A and B operations this month, each account against its own free tier.</p></div>
-        <div class="feat"><h3>Keeps itself current</h3><p>New versions show up inside the app. Updates are signed and installed with one click.</p></div>
-      </div>
-      <div class="pair">
-        <figure>
-          <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="img/dashboard-dark.png"><img src="img/dashboard-light.png" width="2560" height="1600" alt="Dashboard with three accounts and storage and operations per account against its free tier" loading="lazy"></picture></div>
-          <figcaption>Every account on one dashboard, each with its own color</figcaption>
-        </figure>
-        <figure>
-          <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="img/transfers-dark.png"><img src="img/transfers-light.png" width="2560" height="1600" alt="Transfer queue with a migration uploading, a paused download and finished copies" loading="lazy"></picture></div>
-          <figcaption>A background queue with progress, retries and cancel</figcaption>
-        </figure>
+    <section class="dark statement" id="why">
+      <div class="wrap">
+        <p class="eyebrow">Why it exists</p>
+        <p class="say"><span class="lit">R2 is a good home for app uploads. </span><span class="lit">Getting them back out shouldn't be a chore. </span><span class="lit">The dashboard is fine for a few files, but not for a whole folder, a ZIP of hundreds of files, or three accounts at once. </span><span class="lit">r2rack is the desktop app for that.</span></p>
       </div>
     </section>
 
-    <section class="wrap" id="ai">
-      <div class="ai">
-        <div>
-          <p class="eyebrow">AI assistants · MCP</p>
+    <section class="light feature" id="features">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Browse and search</p>
+        <h2>Every bucket, a click away</h2>
+        <p class="lead">All your accounts in one tree, with previews of images, video, PDFs and text. Search a folder and everything below it by name. It's listed once per session, so later searches cost nothing.</p>
+      </div>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/search-light.png" width="2560" height="1600" alt="Search results for final across a bucket and its subfolders" loading="lazy"></div>
+      </div>
+    </section>
+
+
+    <section class="dark feature">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Transfers</p>
+        <h2>Big jobs that survive a restart</h2>
+        <p class="lead">Sync a folder and skip what's already there, stream hundreds of files into one ZIP, drop folders on the window to upload, or copy between accounts. Pause any time. After a restart, only the files that aren't done yet continue.</p>
+      </div>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/transfers-dark.png" width="2560" height="1600" alt="Transfer queue with a migration uploading, a paused ZIP download and finished copies" loading="lazy"></div>
+      </div>
+    </section>
+
+
+    <section class="light feature" id="migrate">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Migrate</p>
+        <h2>Move into R2 knowing the cost first</h2>
+        <p class="lead">From a folder on your computer, another R2 bucket, or Amazon S3, MinIO, Wasabi and Backblaze B2. The scan shows what's already there and how many billed requests it takes. When it's done, r2rack checks that every file arrived.</p>
+      </div>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/migrate-light.png" width="2560" height="1600" alt="Migration from a local folder showing files, files already there and estimated requests" loading="lazy"></div>
+      </div>
+    </section>
+
+
+    <section class="dark feature">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Upload links</p>
+        <h2>Let anyone send you a file</h2>
+        <p class="lead">Create a link for one file name that works for up to 7 days. The other person uploads from their browser straight into your bucket. No account, no app, nothing passes through a server of ours.</p>
+      </div>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/uploadlink-dark.png" width="2560" height="1600" alt="Upload link dialog with a file name, how long the link works and the link to copy" loading="lazy"></div>
+      </div>
+    </section>
+
+
+    <section class="light feature">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Usage</p>
+        <h2>Each account against its own free tier</h2>
+        <p class="lead">Storage per bucket and Class A and B operations this month, from Cloudflare's analytics. Every account is shown on its own, never added together.</p>
+      </div>
+      <div class="wide">
+        <div class="shot" data-reveal><img src="img/dashboard-light.png" width="2560" height="1600" alt="Dashboard with three accounts and storage and operations per account against its free tier" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section class="dark">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">And the everyday things</p>
+        <h2>The small jobs, done properly</h2>
+      </div>
+      <div class="wide tiles">
+        <div class="tile half" data-reveal><div class="big">7 days<br><small>longest share link</small></div><h3>Share a file</h3><p>Right-click a file to copy a download link that works for 1 hour, 1 day or 7 days.</p></div>
+        <div class="tile half" data-reveal><div class="big">CORS<br><small>and lifecycle rules</small></div><h3>Bucket settings</h3><p>Edit who may load files from a browser and when old files or unfinished uploads are cleaned up. Rules made elsewhere stay as they are.</p></div>
+        <div class="tile" data-reveal><h3>Create and delete buckets</h3><p>Deleting asks you to type the bucket name, then empties it in the transfer queue.</p></div>
+        <div class="tile" data-reveal><h3>Rename and delete</h3><p>Rename files and folders in place. Deletes show how many files and how much data will go.</p></div>
+        <div class="tile" data-reveal><h3>Updates itself</h3><p>New versions show up inside the app. Updates are signed and install with one click.</p></div>
+      </div>
+    </section>
+
+    <section class="light" id="ai">
+      <div class="wrap ai">
+        <div data-reveal>
+          <p class="eyebrow accent">AI assistants · MCP</p>
           <h2>Ask Claude, Codex or Cursor about your buckets</h2>
-          <p class="sub">r2rack can let AI assistants read your accounts through MCP: list folders, find a file, read a config, make a download link or check usage. It's read-only, off until you turn it on, and connects to each client with one click.</p>
-          <div class="actions">
-            <a class="btn" href="mcp.html">Read the MCP guide</a>
-          </div>
+          <p class="lead">r2rack can let AI assistants read your accounts through MCP: list folders, find a file, read a config, make a download link or check usage. Read-only, off until you turn it on, and one click to connect.</p>
+          <div class="actions" style="justify-content:flex-start"><a class="more" href="mcp.html">Read the MCP guide</a></div>
         </div>
-        <div class="chat" aria-label="Example conversation">
+        <div class="chat" aria-label="Example conversation" data-reveal>
           <p class="q">How close is each of my R2 accounts to the free tier?</p>
           <p class="tool">r2rack · list_accounts, get_usage ×3</p>
           <p class="a">Storage this month, each against its own 10 GB:</p>
           <table>
-            <tr><td>Personal</td><td>2.3 GB · 23%</td></tr>
-            <tr><td>Studio</td><td>9.4 GB · 94%</td></tr>
-            <tr><td>Clients</td><td>4.1 GB · 41%</td></tr>
+            <tr><td>Personal</td><td>3.1 GB · 31%</td></tr>
+            <tr><td>Studio</td><td>8.7 GB · 87%</td></tr>
+            <tr><td>Client: Northwind</td><td>4.1 GB · 41%</td></tr>
           </table>
         </div>
       </div>
     </section>
 
-    <section class="wrap" id="private">
-      <div class="private">
-        <div>
-          <p class="eyebrow">Private by design</p>
+    <section class="dark" id="private">
+      <div class="wrap">
+        <div class="center" data-reveal>
+          <p class="eyebrow accent">Private by design</p>
           <h2>Your keys stay on your computer</h2>
-          <p class="sub">r2rack is a local app, not a service. There's no account to create and nothing in between you and R2.</p>
+          <p class="lead">r2rack is a local app, not a service. There's no account to create and nothing between you and R2.</p>
         </div>
-        <ul>
-          <li><b>Secrets in the OS keychain</b>Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. Never in a file or a database.</li>
-          <li><b>No server, no telemetry</b>Files stream directly between your disk and <code>&lt;account&gt;.r2.cloudflarestorage.com</code> over HTTPS.</li>
-          <li><b>Careful with your bill</b>Listing is a billed Class A operation, so r2rack never refreshes in the background. Listings reload only when you ask.</li>
-          <li><b>Open source</b>Every line is on GitHub under the MIT license. Read it, build it yourself, or send a fix.</li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="wrap" id="download">
-      <p class="eyebrow" id="dl-version">Download</p>
-      <h2>Free for macOS, Windows and Linux</h2>
-      <p class="sub">Installers aren't code-signed, so the first launch shows a warning. The <a href="https://github.com/jutionck/r2rack#install">install guide</a> has the two-step workaround.</p>
-      <div class="os">
-        <div data-os="mac">
-          <h3>macOS</h3>
-          <div class="files">
-            <a data-asset="_aarch64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Apple Silicon (M1 and later) <span>.dmg</span></a>
-            <a data-asset="_x64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Intel <span>.dmg</span></a>
-          </div>
-          <p class="note">If macOS says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/r2rack.app</code></p>
-        </div>
-        <div data-os="win">
-          <h3>Windows</h3>
-          <div class="files">
-            <a data-asset="_x64-setup.exe" href="https://github.com/jutionck/r2rack/releases/latest">Windows 10 and 11 <span>.exe</span></a>
-            <a data-asset="_en-US.msi" href="https://github.com/jutionck/r2rack/releases/latest">Installer package <span>.msi</span></a>
-          </div>
-          <p class="note">On "Windows protected your PC", click More info, then Run anyway.</p>
-        </div>
-        <div data-os="linux">
-          <h3>Linux</h3>
-          <div class="files">
-            <a data-asset="_amd64.deb" href="https://github.com/jutionck/r2rack/releases/latest">Debian, Ubuntu <span>.deb</span></a>
-            <a data-asset=".x86_64.rpm" href="https://github.com/jutionck/r2rack/releases/latest">Fedora, openSUSE <span>.rpm</span></a>
-            <a data-asset="_amd64.AppImage" href="https://github.com/jutionck/r2rack/releases/latest">Other distributions <span>.AppImage</span></a>
-          </div>
-          <p class="note">Needs a running keyring such as GNOME Keyring or KWallet.</p>
+        <div class="private" data-reveal>
+          <div><h3>Secrets in the OS keychain</h3><p>Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. Never in a file or a database.</p></div>
+          <div><h3>No server, no telemetry</h3><p>Files stream directly between your disk and <code>&lt;account&gt;.r2.cloudflarestorage.com</code> over HTTPS.</p></div>
+          <div><h3>Careful with your bill</h3><p>Listing is a billed Class A operation, so r2rack never refreshes in the background. Listings reload only when you ask.</p></div>
+          <div><h3>Open source</h3><p>Every line is on GitHub under the MIT license. Read it, build it yourself, or send a fix.</p></div>
         </div>
       </div>
     </section>
 
-    <div class="wrap">
-      <div class="oss">
-        <div>
-          <p class="eyebrow">Open source</p>
-          <h2>Built in the open. Help shape it</h2>
-          <p class="sub">r2rack is early and moving fast. Bug reports, ideas and pull requests are all welcome, and a star helps more people find it.</p>
-          <div class="actions">
-            <a class="btn primary" href="https://github.com/jutionck/r2rack">Star on GitHub</a>
-            <a class="btn" href="https://trakteer.id/jutionck">Support on Trakteer</a>
+    <section class="light" id="download">
+      <div class="wrap center">
+        <div data-reveal>
+          <p class="eyebrow accent" id="dl-version">Download</p>
+          <h2>Free for macOS, Windows and Linux</h2>
+        </div>
+        <div class="os" data-reveal>
+          <div data-os="mac">
+            <h3>macOS</h3>
+            <div class="files">
+              <a data-asset="_aarch64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Apple Silicon (M1 and later) <span>.dmg</span></a>
+              <a data-asset="_x64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Intel <span>.dmg</span></a>
+            </div>
+            <p class="note">If macOS says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/r2rack.app</code></p>
+          </div>
+          <div data-os="win">
+            <h3>Windows</h3>
+            <div class="files">
+              <a data-asset="_x64-setup.exe" href="https://github.com/jutionck/r2rack/releases/latest">Windows 10 and 11 <span>.exe</span></a>
+              <a data-asset="_en-US.msi" href="https://github.com/jutionck/r2rack/releases/latest">Installer package <span>.msi</span></a>
+            </div>
+            <p class="note">On "Windows protected your PC", click More info, then Run anyway.</p>
+          </div>
+          <div data-os="linux">
+            <h3>Linux</h3>
+            <div class="files">
+              <a data-asset="_amd64.deb" href="https://github.com/jutionck/r2rack/releases/latest">Debian, Ubuntu <span>.deb</span></a>
+              <a data-asset=".x86_64.rpm" href="https://github.com/jutionck/r2rack/releases/latest">Fedora, openSUSE <span>.rpm</span></a>
+              <a data-asset="_amd64.AppImage" href="https://github.com/jutionck/r2rack/releases/latest">Other distributions <span>.AppImage</span></a>
+            </div>
+            <p class="note">Needs a running keyring such as GNOME Keyring or KWallet.</p>
           </div>
         </div>
+        <p class="os-note">Installers aren't code-signed, so the first launch shows a warning. The <a href="https://github.com/jutionck/r2rack#install">install guide</a> has the two-step workaround.</p>
+      </div>
+    </section>
+
+    <section class="dark oss">
+      <div class="wrap center" data-reveal>
+        <p class="eyebrow accent">Open source</p>
+        <h2>Built in the open.<br>Help shape it</h2>
+        <p class="lead">Bug reports, ideas and pull requests are all welcome, and a star helps more people find it.</p>
+        <div class="actions">
+          <a class="pill" href="https://github.com/jutionck/r2rack">Star on GitHub</a>
+          <a class="more" href="https://trakteer.id/jutionck">Support on Trakteer</a>
+        </div>
         <ul>
-          <li><a href="https://github.com/jutionck/r2rack/labels/good%20first%20issue">Good first issues</a> · small tasks to start with</li>
-          <li><a href="https://github.com/jutionck/r2rack/discussions">Discussions</a> · questions and ideas</li>
-          <li><a href="https://github.com/jutionck/r2rack/blob/main/CONTRIBUTING.md">Contributing guide</a> · setup and ground rules</li>
-          <li><a href="https://github.com/jutionck/r2rack/releases">Releases</a> · what changed in each version</li>
+          <li><a href="https://github.com/jutionck/r2rack/labels/good%20first%20issue">Good first issues</a><span>small tasks to start with</span></li>
+          <li><a href="https://github.com/jutionck/r2rack/discussions">Discussions</a><span>questions and ideas</span></li>
+          <li><a href="https://github.com/jutionck/r2rack/blob/main/CONTRIBUTING.md">Contributing guide</a><span>setup and ground rules</span></li>
+          <li><a href="https://github.com/jutionck/r2rack/releases">Releases</a><span>what changed in each version</span></li>
         </ul>
       </div>
-    </div>
+    </section>
   </main>
 
   <footer>
-    <div class="wrap">
+    <div class="wide">
       <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
       <span>MIT license · Made by <a href="https://github.com/jutionck">Jution Candra Kirana</a></span>
     </div>
   </footer>
 
+  <script>
+    // Reveal sections as they scroll in, and light up the statement sentence by sentence.
+    (() => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+        document.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("in"));
+        document.querySelectorAll(".lit").forEach((el) => el.classList.add("on"));
+        return;
+      }
+      const reveal = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); reveal.unobserve(e.target); }
+      }, { rootMargin: "0px 0px -12% 0px" });
+      document.querySelectorAll("[data-reveal]").forEach((el) => reveal.observe(el));
+      const lit = [...document.querySelectorAll(".lit")];
+      const light = () => {
+        const line = innerHeight * 0.62;
+        for (const el of lit) el.classList.toggle("on", el.getBoundingClientRect().top < line);
+      };
+      addEventListener("scroll", light, { passive: true });
+      light();
+    })();
+  </script>
   <script>
     // Point download links at the latest release's files and pick the visitor's system.
     (async () => {
