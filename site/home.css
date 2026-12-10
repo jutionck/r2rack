@@ -31,6 +31,22 @@ section.tight { padding-bottom: 0; }
 nav { position: sticky; top: 0; z-index: 20; background: rgb(22 22 23 / .8); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid rgb(255 255 255 / .08); }
 nav .wide { display: flex; align-items: center; gap: 28px; height: 52px; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; text-decoration: none; color: var(--ink); }
+/* Landing page navbar: same black as the hero at the top; after scrolling, a centered
+   floating bar of neutral glass. The nav keeps its 52px height so nothing below moves. */
+nav.glass { height: 52px; background: transparent; border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: border-color .3s ease; }
+nav.glass .wide { height: 52px; border-radius: 0; background-color: rgb(30 30 32 / 0); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0), 0 0 0 rgb(0 0 0 / 0);
+  -webkit-backdrop-filter: blur(0) saturate(100%); backdrop-filter: blur(0) saturate(100%);
+  transition: max-width .5s cubic-bezier(.2, .7, .2, 1), transform .5s cubic-bezier(.2, .7, .2, 1), height .35s ease, padding .5s cubic-bezier(.2, .7, .2, 1), border-radius .5s ease, background-color .35s ease, box-shadow .35s ease, -webkit-backdrop-filter .35s ease, backdrop-filter .35s ease; }
+nav.glass.floating .wide { max-width: min(1000px, calc(100% - 32px)); height: 48px; padding: 0 8px 0 20px; transform: translateY(10px); border-radius: 18px;
+  background-color: rgb(22 22 23 / .74); background-image: linear-gradient(180deg, rgb(255 255 255 / .08), rgb(255 255 255 / 0));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), inset 0 0 0 1px rgb(255 255 255 / .09), 0 10px 30px -6px rgb(0 0 0 / .35);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+nav.glass.floating .links a { color: rgb(245 245 247 / .8); }
+nav.glass.floating .links a:hover { color: var(--ink); }
+nav.glass.open { background: #000; }
+nav.glass.open .wide { max-width: 1240px; height: 52px; padding: 0 24px; transform: none; border-radius: 0; background-color: transparent; background-image: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 600px) { nav.glass.floating .wide { max-width: calc(100% - 24px); padding: 0 6px 0 16px; border-radius: 16px; } }
+@media (prefers-reduced-motion: reduce) { nav.glass, nav.glass .wide { transition: none; } }
 .links { display: flex; gap: 24px; margin-left: auto; font-size: 13px; }
 .links a { color: var(--ink-2); text-decoration: none; transition: color .15s ease-out; }
 .links a:hover, .links a[aria-current] { color: var(--ink); }

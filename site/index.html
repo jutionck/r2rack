@@ -17,7 +17,7 @@
   <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-  <nav>
+  <nav class="glass">
     <div class="wide">
       <a class="logo" href="#" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links" id="site-links">
@@ -300,6 +300,15 @@
         for (const e of entries) e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause();
       }, { threshold: 0.4 });
       clips.forEach((v) => io.observe(v));
+    })();
+  </script>
+  <script>
+    // Navbar: flat over the hero at the top, a floating glass bar once the page scrolls.
+    (() => {
+      const nav = document.querySelector("nav.glass");
+      const set = () => nav.classList.toggle("floating", scrollY > 8);
+      addEventListener("scroll", set, { passive: true });
+      set();
     })();
   </script>
   <script>
