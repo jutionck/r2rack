@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import Preview, { kindOf } from "./Preview";
 import QuickLook from "./QuickLook";
+import SortHeader from "./SortHeader";
+import { sortRows, useSort } from "../lib/sort";
 import { AccountDot, Button, IconButton, Notice, ProgressBar, Spinner, cx } from "./ui";
 import { api, errorMessage, type Server, type ServerDir, type ServerEntry, type ServerFileInfo } from "../lib/api";
 import { downloadServerBulk, downloadServerFile } from "../lib/download";
@@ -27,7 +29,7 @@ import { count, formatBytes, formatDate } from "../lib/format";
 import { cancelJob, useJob } from "../lib/transfers";
 
 const ROW_HEIGHT = 32;
-const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_152px]";
+const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_184px]";
 
 type Row = ServerEntry & { folder: boolean };
 type Load = { status: "loading" } | { status: "ok"; data: ServerDir } | { status: "error"; error: string };
@@ -96,15 +98,18 @@ export default function ServerView({
   }, [load, path]);
 
   const dir = state.status === "ok" ? state.data.path : path;
+  const { sort, toggle: toggleSort } = useSort();
   const rows: Row[] = useMemo(() => {
     if (state.status !== "ok") return [];
     const q = filter.trim().toLowerCase();
-    const all = [
-      ...state.data.folders.map((f) => ({ ...f, folder: true })),
-      ...state.data.files.map((f) => ({ ...f, folder: false })),
-    ];
-    return q ? all.filter((r) => r.name.toLowerCase().includes(q)) : all;
-  }, [state, filter]);
+    const match = (r: ServerEntry) => !q || r.name.toLowerCase().includes(q);
+    return sortRows(
+      state.data.folders.filter(match).map((f): Row => ({ ...f, folder: true })),
+      state.data.files.filter(match).map((f): Row => ({ ...f, folder: false })),
+      sort,
+    );
+  }, [state, filter, sort]);
+  const allChecked = rows.length > 0 && rows.every((r) => checked.has(r.path));
   const files = useMemo(() => rows.filter((r) => !r.folder), [rows]);
   const parent = dir ? parentOf(dir) : null;
 
@@ -345,6 +350,23 @@ export default function ServerView({
             <IconButton label="Refresh" onClick={load} disabled={state.status === "loading"}>
               <RefreshCw size={16} />
             </IconButton>
+          </div>
+        </div>
+
+        <div className="flex h-8 shrink-0 items-center border-b border-line pl-3 text-xs text-fg-3">
+          <span className="flex w-8 shrink-0 justify-center">
+            <input
+              type="checkbox"
+              checked={allChecked}
+              onChange={() => setChecked(allChecked ? new Set() : new Set(rows.map((r) => r.path)))}
+              disabled={rows.length === 0}
+              aria-label="Select all shown"
+            />
+          </span>
+          <div className={cx(COLS, "min-w-0 flex-1 pr-4 pl-1")}>
+            <SortHeader label="Name" column="name" sort={sort} onSort={toggleSort} />
+            <SortHeader label="Size" column="size" sort={sort} onSort={toggleSort} className="text-right" />
+            <SortHeader label="Modified" column="modified" sort={sort} onSort={toggleSort} className="hidden pl-6 @lg:block" />
           </div>
         </div>
 

@@ -42,6 +42,8 @@ import BucketSettings from "../components/BucketSettings";
 import UploadLinkDialog from "../components/UploadLinkDialog";
 import ServerForm from "../components/ServerForm";
 import ServerView from "../components/ServerView";
+import SortHeader from "../components/SortHeader";
+import { sortRows, useSort } from "../lib/sort";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import {
   api,
@@ -82,7 +84,7 @@ function useMediaQuery(query: string) {
 
 const ROW_HEIGHT = 32;
 /** Name | size | modified. The date column hides when the list is narrower than 512px (container query). */
-const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_152px]";
+const COLS = "grid grid-cols-[minmax(0,1fr)_80px] @lg:grid-cols-[minmax(0,1fr)_88px_184px]";
 
 type Load<T> = { status: "loading" } | { status: "error"; error: string } | { status: "ok"; data: T };
 
@@ -618,18 +620,19 @@ function ObjectView({
     }
   }
 
+  const { sort, toggle: toggleSort } = useSort();
   const rows = useMemo<Row[]>(() => {
-    if (search) return search.result.matches.map((o): Row => ({ type: "object", ...o }));
+    const file = (o: Omit<Extract<Row, { type: "object" }>, "type">): Row => ({ type: "object", ...o });
+    if (search) return sortRows([], search.result.matches.map(file), sort);
     if (state.status !== "ok") return [];
     const q = filter.trim().toLowerCase();
     const match = (n: string) => !q || n.toLowerCase().includes(q);
-    return [
-      ...state.data.folders
-        .filter((f) => match(f.name))
-        .map((f): Row => ({ type: "folder", name: f.name, prefix: f.prefix })),
-      ...state.data.objects.filter((o) => match(o.name)).map((o): Row => ({ type: "object", ...o })),
-    ];
-  }, [state, filter, search]);
+    return sortRows(
+      state.data.folders.filter((f) => match(f.name)).map((f): Row => ({ type: "folder", name: f.name, prefix: f.prefix })),
+      state.data.objects.filter((o) => match(o.name)).map(file),
+      sort,
+    );
+  }, [state, filter, search, sort]);
 
   const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
   function toggleCheck(id: string) {
@@ -1406,9 +1409,9 @@ function ObjectView({
               />
             </span>
             <div className={cx(COLS, "min-w-0 flex-1 pr-4 pl-1")}>
-              <span>Name</span>
-              <span className="text-right">Size</span>
-              <span className="hidden pl-6 @lg:block">Modified</span>
+              <SortHeader label="Name" column="name" sort={sort} onSort={toggleSort} />
+              <SortHeader label="Size" column="size" sort={sort} onSort={toggleSort} className="text-right" />
+              <SortHeader label="Modified" column="modified" sort={sort} onSort={toggleSort} className="hidden pl-6 @lg:block" />
             </div>
           </div>
 

@@ -21,6 +21,7 @@
   /* Neutral ramp (graphite, light). The canvas sits a step below white so
      cards and lists read as surfaces lifted off it. */
   --color-canvas: #f2f2f3; /* page background, page header */
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --color-surface: #ffffff; /* cards, panels, list bodies */
   --color-raised: #f4f4f5; /* hover on white, progress track */
   --color-sunken: #ebebed; /* tree pane, preview wells */
@@ -65,6 +66,7 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='%2319191b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --color-canvas: #141415;
   --color-surface: #19191b;
   --color-raised: #232325;
@@ -136,8 +138,30 @@ a {
   border-radius: 6px;
 }
 
+/* Checkboxes are drawn here: the native one is ~13px in WebKit and ignores the theme. */
 input[type="checkbox"] {
-  accent-color: var(--color-fg);
+  appearance: none;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--color-fg) 32%, transparent);
+  border-radius: 4px;
+  background: var(--color-surface) center / 12px 12px no-repeat;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-fg) 56%, transparent);
+}
+input[type="checkbox"]:checked {
+  border-color: var(--color-fg);
+  background-color: var(--color-fg);
+  background-image: var(--check-mark);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 :where(input:not([type="checkbox"]), textarea) {
