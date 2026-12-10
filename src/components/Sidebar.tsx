@@ -124,7 +124,7 @@ export default function Sidebar() {
         </div>
         <div className="mt-5 flex gap-2 leading-4 text-shell-fg-3">
           <ShieldCheck size={16} className="shrink-0" />
-          <p>Credentials stay in this device's keychain. r2rack has no server; data goes straight to Cloudflare</p>
+          <p>Credentials stay in this device's keychain. Files go directly to Cloudflare or your servers</p>
         </div>
       </div>
     </aside>

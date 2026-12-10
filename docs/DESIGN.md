@@ -290,7 +290,7 @@ UI copy is English, in a plain, practical register, so the app works for anyone.
 - **Errors say what happened and what to do:** "Wrong Secret Access Key", "This token can't list buckets. Edit the account and enter the bucket names manually."
 - **Use Cloudflare's own terms**, so users recognize them: bucket, Account ID, Access Key ID, Secret Access Key, API token, Admin Read.
 - **Counts** use the plural noun: "3 files", "12 folders", "2 buckets". Numbers use en-US formatting ("1,240", "2.2 GB") via `src/lib/format.ts`.
-- **Security claims stay factual.** Say *where* things are stored ("Credentials stay in this device's keychain. r2rack has no server; data goes straight to Cloudflare"). Don't make absolute promises like "100% secure".
+- **Security claims stay factual.** Say *where* things are stored ("Credentials stay in this device's keychain. Files go directly to Cloudflare or your servers"). Don't make absolute promises like "100% secure".
 - **Say the security claim once per place it matters**: the sidebar footer (always visible), the Accounts page and the secret field in the form. Not on every screen. Accurate wording: the secret is *stored* in the keychain and *signs* requests; it is never "sent" anywhere.
 - **No AI-sounding patterns** (checked against blader/humanizer): no "not X, but Y" or "X, no Y" tails that deny something nobody claimed, no em dashes in UI strings (use a comma, semicolon or period), straight quotes `"…"`, no repeating the same list twice on one screen, none of "seamless", "effortless", "powerful", "unlock".
 

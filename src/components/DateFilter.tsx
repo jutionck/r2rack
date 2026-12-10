@@ -192,7 +192,7 @@ function Panel({
         </div>
         <div className="mt-2 flex h-7 items-center justify-between border-t border-line pt-2 text-xs">
           <span className="text-fg-3">
-            {anchor ? "Click the last day" : isActive(value) ? describe({ ...value, label: undefined }) : "Click a day or two"}
+            {anchor ? "Now pick the last day" : isActive(value) ? describe({ ...value, label: undefined }) : "Pick a day, or two for a range"}
           </span>
           {isActive(value) && (
             <button

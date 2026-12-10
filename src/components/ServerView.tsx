@@ -140,7 +140,7 @@ export default function ServerView({
     setNote(null);
     try {
       const job = await start();
-      if (job) setNote(`${job.label}. Progress in Transfers`);
+      if (job) setNote(`Downloading ${job.label}. Progress in Transfers`);
     } catch (e) {
       setNote(errorMessage(e));
     }
@@ -159,7 +159,7 @@ export default function ServerView({
           base: root ? "/" : asDir(p),
           selections: [asDir(dir)],
           wrap: root ? server.name : null,
-          label: `Download ${nameOf(dir)}`,
+          label: root ? server.name : nameOf(dir),
         }),
       );
     }
@@ -173,7 +173,7 @@ export default function ServerView({
         base: asDir(dir),
         selections: picked.map((r) => (r.folder ? asDir(r.path) : r.path)),
         wrap: single ? null : nameOf(dir) === "/" ? server.name : nameOf(dir),
-        label: single ? `Download ${single.name}` : `Download ${count(picked.length, "item")}`,
+        label: single ? single.name : `${count(picked.length, "item")} from ${nameOf(dir) === "/" ? server.name : nameOf(dir)}`,
       }),
     );
   }
@@ -310,7 +310,7 @@ export default function ServerView({
               {shown.map((c, i) => {
                 const last = i === shown.length - 1;
                 return (
-                  <span key={i} className="flex min-w-0 shrink items-center gap-0.5">
+                  <span key={i} className={cx("flex min-w-0 items-center gap-0.5", last ? "max-w-[60%] shrink-0" : "shrink")}>
                     {i > 1 && <ChevronRight size={14} className="shrink-0 text-fg-3/60" />}
                     {c.path === null ? (
                       <span className="px-1 text-fg-3" title={dir}>
@@ -344,7 +344,7 @@ export default function ServerView({
                 onChange={(e) => setFilter(e.target.value)}
                 onKeyDown={(e) => e.key === "Escape" && setFilter("")}
                 placeholder="Filter"
-                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
+                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-24 @4xl:w-36 @5xl:w-44"
               />
             </label>
             <DateFilter value={dates} onChange={setDates} />
@@ -438,7 +438,7 @@ export default function ServerView({
                           )}
                           <span className="truncate">{row.name}</span>
                           {row.link && (
-                            <span title="Link" className="shrink-0 text-fg-3">
+                            <span title="Symbolic link" className="shrink-0 text-fg-3">
                               <Link2 size={14} />
                             </span>
                           )}

@@ -279,7 +279,7 @@ export default function ServerForm({
           {auth === "agent" && (
             <Notice>
               Uses the keys loaded in your SSH agent (ssh-agent, 1Password, Secretive, or Pageant on Windows). Nothing
-              is stored in r2rack
+              is stored in r2rack.
             </Notice>
           )}
           {auth === "password" && (
@@ -311,13 +311,13 @@ export default function ServerForm({
           )}
           {test?.status === "ok" && (
             <Notice tone="ok">
-              Connected. {test.home ? `Opens in ${test.home}` : ""}
+              {test.home ? `Connected. Opens in ${test.home}` : "Connected"}
             </Notice>
           )}
           {test?.status === "unknownHost" && test.fingerprint && (
             <HostKeyNote
               fingerprint={test.fingerprint}
-              text="First connection to this server. Check that this fingerprint matches the server's host key (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the server), then trust it"
+              text="New server. Compare this fingerprint with the output of ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the server, then trust it."
               onTrust={trust}
             />
           )}
@@ -325,7 +325,7 @@ export default function ServerForm({
             <HostKeyNote
               danger
               fingerprint={test.fingerprint}
-              text="The server's host key changed since you trusted it. This happens after reinstalling the server, but it can also mean someone is intercepting the connection. Trust the new key only if you know why it changed"
+              text="The server's host key changed since you trusted it. That's normal after a reinstall, but it can also mean someone is intercepting the connection. Trust the new key only if you know why it changed."
               onTrust={trust}
             />
           )}

@@ -1139,7 +1139,7 @@ function ObjectView({
               {shownCrumbs.map((c, i) => {
                 const last = i === shownCrumbs.length - 1;
                 return (
-                  <span key={i} className={cx("flex items-center gap-0.5", last ? "min-w-0" : "min-w-0 shrink")}>
+                  <span key={i} className={cx("flex items-center gap-0.5", last ? "max-w-[60%] min-w-0 shrink-0" : "min-w-0 shrink")}>
                     {i > 0 && <ChevronRight size={14} className="shrink-0 text-fg-3/60" />}
                     {c.prefix === null ? (
                       <span className="px-1 text-fg-3" title={location.prefix}>
@@ -1175,7 +1175,7 @@ function ObjectView({
                   if (e.key === "Escape") setFilter("");
                 }}
                 placeholder="Filter"
-                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
+                className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-24 @4xl:w-36 @5xl:w-44"
               />
             </label>
             <DateFilter value={dates} onChange={setDates} />
