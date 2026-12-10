@@ -7,7 +7,7 @@ pub mod download;
 pub mod journal;
 pub mod paths;
 #[cfg(test)]
-mod testkit;
+pub(crate) mod testkit;
 pub mod upload;
 mod verify;
 

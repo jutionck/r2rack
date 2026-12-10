@@ -16,6 +16,7 @@ const REMOTE = new Set([
   "get_usage",
   "create_share_link",
   "create_bucket",
+  "search_objects",
   "plan_empty_bucket",
 ]);
 
@@ -103,6 +104,16 @@ export interface ObjectEntry {
   size: number;
   lastModified: number | null;
   etag: string | null;
+}
+
+/** Search below a folder; `name` of each match is its path below that folder. */
+export interface SearchResult {
+  matches: ObjectEntry[];
+  matchCount: number;
+  scanned: number;
+  complete: boolean;
+  listCalls: number;
+  indexedAt: number;
 }
 
 export interface ObjectPage {
@@ -294,6 +305,10 @@ export const api = {
   presignObject: (id: string, bucket: string, key: string, contentType?: string) =>
     invoke<string>("presign_object", { id, bucket, key, contentType: contentType ?? null }),
   /** A download link for sharing, valid for `secs` seconds (60 s to 7 days). */
+  /** The first search lists the folder recursively (Class A per 1,000 files); later ones use the index. */
+  searchObjects: (id: string, bucket: string, prefix: string, query: string, more = false, refresh = false) =>
+    invoke<SearchResult>("search_objects", { id, bucket, prefix, query, more, refresh }),
+  forgetSearch: (id: string, bucket: string) => invoke<void>("forget_search", { id, bucket }),
   /** Needs an Admin Read & Write token. */
   createBucket: (id: string, name: string) => invoke<void>("create_bucket", { id, name }),
   /** Lists the whole bucket; nothing is deleted until startPlan. With deleteBucket the bucket goes too. */

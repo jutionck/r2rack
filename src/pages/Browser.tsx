@@ -34,7 +34,15 @@ import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
-import { api, errorMessage, type Account, type BucketList, type PlanSummary, type SourceSet } from "../lib/api";
+import {
+  api,
+  errorMessage,
+  type Account,
+  type BucketList,
+  type PlanSummary,
+  type SearchResult,
+  type SourceSet,
+} from "../lib/api";
 import { bucketCache, listingCache, listingKey, session, type Listing, type Location } from "../lib/browseCache";
 import { downloadBulk, downloadFile, type BulkDownload } from "../lib/download";
 import { count, formatBytes, formatDate } from "../lib/format";
@@ -388,6 +396,45 @@ function ObjectView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  /** Search below this folder; while set, the list shows its matches instead of the folder. */
+  const [search, setSearch] = useState<{ query: string; result: SearchResult } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  async function runSearch(query: string, opts: { more?: boolean; refresh?: boolean } = {}) {
+    if (!query.trim()) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const result = await api.searchObjects(
+        location.accountId,
+        location.bucket,
+        location.prefix,
+        query,
+        opts.more,
+        opts.refresh,
+      );
+      setSearch({ query, result });
+      setChecked(new Set());
+    } catch (e) {
+      setSearchError(errorMessage(e));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  // While searching, typing searches the index again (free once it's built).
+  const searchActive = search !== null;
+  useEffect(() => {
+    if (!searchActive) return;
+    if (!filter.trim()) {
+      setSearch(null);
+      return;
+    }
+    const t = setTimeout(() => runSearch(filter), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, searchActive]);
   const [selected, setSelected] = useState<{ key: string; name: string } | null>(null);
   /** Checked object keys and folder prefixes, for bulk download. */
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -431,6 +478,7 @@ function ObjectView({
   }
 
   const rows = useMemo<Row[]>(() => {
+    if (search) return search.result.matches.map((o): Row => ({ type: "object", ...o }));
     if (state.status !== "ok") return [];
     const q = filter.trim().toLowerCase();
     const match = (n: string) => !q || n.toLowerCase().includes(q);
@@ -440,7 +488,7 @@ function ObjectView({
         .map((f): Row => ({ type: "folder", name: f.name, prefix: f.prefix })),
       ...state.data.objects.filter((o) => match(o.name)).map((o): Row => ({ type: "object", ...o })),
     ];
-  }, [state, filter]);
+  }, [state, filter, search]);
 
   const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
   function toggleCheck(id: string) {
@@ -485,7 +533,8 @@ function ObjectView({
         // land loose in (and overwrite files of) the chosen folder, e.g. a home folder.
         wrap: segments[segments.length - 1] ?? location.bucket,
         label: single ?? `${count(selections.length, "item")} from ${location.bucket}/${location.prefix}`,
-        zipName: single ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-items`,
+        // A search match can be a path below this folder; a file name can't hold "/".
+        zipName: single?.replace(/\//g, "-") ?? `${segments[segments.length - 1] ?? location.bucket}-${selections.length}-items`,
       };
     }
     if (segments.length === 0) {
@@ -876,6 +925,10 @@ function ObjectView({
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && filter.trim()) runSearch(filter);
+                  if (e.key === "Escape") setFilter("");
+                }}
                 placeholder="Filter"
                 className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
               />
@@ -1070,6 +1123,57 @@ function ObjectView({
             </div>
           </div>
 
+          {/* Search: offered while filtering, then a bar with what was searched */}
+          {filter.trim() && state.status === "ok" && (
+            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-1.5 text-xs text-fg-3 tabular-nums">
+              {search ? (
+                <>
+                  <span className="min-w-0 truncate">
+                    {count(search.result.matchCount, "match", "matches")} ·{" "}
+                    {count(search.result.scanned, "file")} searched
+                    {!search.result.complete && ", more not listed yet"}
+                    {search.result.listCalls > 0 && ` (${count(search.result.listCalls, "list request")})`}
+                    {search.result.matchCount > search.result.matches.length &&
+                      ` · first ${search.result.matches.length.toLocaleString("en-US")} shown`}
+                  </span>
+                  <span className="ml-auto flex shrink-0 gap-1">
+                    {!search.result.complete && (
+                      <Button size="sm" loading={searching} onClick={() => runSearch(search.query, { more: true })}>
+                        Search further
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={searching}
+                      title={`Listed ${formatDate(search.result.indexedAt)}`}
+                      onClick={() => runSearch(search.query, { refresh: true })}
+                    >
+                      Refresh
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSearch(null)}>
+                      Back to folder
+                    </Button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 truncate">Filtering this folder only. Press Enter to search subfolders too</span>
+                  <Button
+                    size="sm"
+                    className="ml-auto"
+                    loading={searching}
+                    title="Lists every file below this folder once: 1 Class A request per 1,000 files. Later searches here are free"
+                    onClick={() => runSearch(filter)}
+                  >
+                    Search subfolders
+                  </Button>
+                </>
+              )}
+              {searchError && <span className="w-full text-danger-ink">{searchError}</span>}
+            </div>
+          )}
+
           {/* Body */}
           {state.status === "loading" ? (
             <div className="flex flex-1 items-center justify-center">
@@ -1084,7 +1188,11 @@ function ObjectView({
               className="flex flex-1 items-center justify-center text-sm text-fg-3"
               onContextMenu={(e) => openMenu(e, null)}
             >
-              {filter ? "Nothing matches the filter" : "Empty folder. Drop files here or use Upload"}
+              {search
+                ? "Nothing found below this folder"
+                : filter
+                  ? "Nothing matches the filter in this folder"
+                  : "Empty folder. Drop files here or use Upload"}
             </div>
           ) : (
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto" onContextMenu={(e) => openMenu(e, null)}>
@@ -1145,13 +1253,15 @@ function ObjectView({
           {state.status === "ok" && (
             <div className="flex h-10 shrink-0 items-center gap-3 border-t border-line px-4 text-xs text-fg-3 tabular-nums">
               <span className="min-w-0 truncate">
-                {count(state.data.folders.length, "folder")} · {count(state.data.objects.length, "file")}
-                {filter && ` · ${count(rows.length, "match", "matches")}`}
+                {search
+                  ? count(search.result.matchCount, "match", "matches")
+                  : `${count(state.data.folders.length, "folder")} · ${count(state.data.objects.length, "file")}`}
+                {filter && !search && ` · ${count(rows.length, "match", "matches")}`}
                 {checked.size > 0 && ` · ${checked.size.toLocaleString("en-US")} selected`}
-                {state.data.nextToken && " · more available"}
+                {state.data.nextToken && !search && " · more available"}
               </span>
               {moreError && <span className="truncate text-danger-ink">{moreError}</span>}
-              {state.data.nextToken && (
+              {state.data.nextToken && !search && (
                 <Button size="sm" className="ml-auto" onClick={loadMore} loading={loadingMore}>
                   Load more
                 </Button>

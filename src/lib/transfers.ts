@@ -44,6 +44,9 @@ export function upsertJob(job: Job) {
       const src = `${job.accountId}\u0000${job.bucket}\u0000`;
       for (const k of listingCache.keys()) if (k.startsWith(src)) listingCache.delete(k);
     }
+    // Search indexes of the written buckets are stale too.
+    api.forgetSearch(t.accountId, t.bucket).catch(() => {});
+    if (job.mode !== "upload") api.forgetSearch(job.accountId, job.bucket).catch(() => {});
     writeListeners.forEach((l) => l(job));
   }
   if (job.status === "error" && prevStatus !== "error" && isNetworkError(`${job.error} ${job.failures.join(" ")}`)) {

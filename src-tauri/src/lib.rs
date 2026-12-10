@@ -9,6 +9,7 @@ mod net;
 mod objects;
 mod r2_client;
 mod s3_source;
+mod search;
 mod secrets;
 mod time;
 mod transfer;
@@ -31,6 +32,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(transfer::Transfers::default())
         .manage(s3_source::S3Sources::default())
+        .manage(search::SearchIndexes::default())
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -78,6 +80,8 @@ pub fn run() {
             objects::preview_text,
             objects::create_share_link,
             buckets::create_bucket,
+            search::search_objects,
+            search::forget_search,
             transfer::plan_empty_bucket,
             s3_source::check_s3_source,
             transfer::pick_destination,
