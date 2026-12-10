@@ -73,7 +73,7 @@
         <p class="lead">All your accounts in one tree, with previews of images, video, PDFs and text, full window with one key. Search a folder and everything below it by name. It's listed once per session, so later searches cost nothing.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><img src="img/search-light.png" width="2560" height="1600" alt="Search results for final across a bucket and its subfolders" loading="lazy"></div>
+        <div class="shot" data-reveal><video class="clip" src="video/search.mp4" poster="video/search.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a bucket, typing final in the filter and pressing Enter to search its subfolders, then opening a result"></video></div>
       </div>
     </section>
 
@@ -85,7 +85,7 @@
         <p class="lead">Sort any folder by name, size or date. Pick a day or a range on the calendar, or a quick choice like Last 7 days, to see only the files changed then. It works on search results too, and costs no extra requests.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><img src="img/filter-dark.png" width="2560" height="1600" alt="A backups folder sorted by date, with the calendar open on December 1 to 10" loading="lazy"></div>
+        <div class="shot" data-reveal><video class="clip" src="video/filter.mp4" poster="video/filter.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Sorting a backups folder by date, then picking December 1 to 10 on the calendar to show only those files"></video></div>
       </div>
     </section>
 
@@ -289,6 +289,17 @@
       };
       addEventListener("scroll", light, { passive: true });
       light();
+    })();
+  </script>
+  <script>
+    // Feature clips play only while on screen, and never with reduced motion (the poster shows instead).
+    (() => {
+      const clips = document.querySelectorAll("video.clip");
+      if (!clips.length || matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause();
+      }, { threshold: 0.4 });
+      clips.forEach((v) => io.observe(v));
     })();
   </script>
   <script>
