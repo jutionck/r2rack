@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, upload};
+use super::{CopyRequest, DownloadRequest, Job, Status, copy, delete, headers, metadata, upload};
 use crate::accounts::AppState;
 use crate::error::AppResult;
 
@@ -48,6 +48,13 @@ pub enum Spec {
         /// Delete the bucket itself once it's empty.
         #[serde(default)]
         delete_bucket: bool,
+    },
+    Metadata {
+        account_id: String,
+        bucket: String,
+        prefix: String,
+        entries: Vec<metadata::MetaEntry>,
+        changes: headers::MetaChanges,
     },
 }
 

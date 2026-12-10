@@ -25,6 +25,10 @@ pub struct ObjectMeta {
     pub key: String,
     pub size: i64,
     pub content_type: Option<String>,
+    pub cache_control: Option<String>,
+    pub content_disposition: Option<String>,
+    pub content_encoding: Option<String>,
+    pub content_language: Option<String>,
     pub last_modified: Option<i64>,
     pub etag: Option<String>,
     pub metadata: HashMap<String, String>,
@@ -48,6 +52,10 @@ pub async fn head(client: &Client, bucket: &str, key: String) -> AppResult<Objec
         key,
         size: out.content_length().unwrap_or(0),
         content_type: out.content_type().map(str::to_string),
+        cache_control: out.cache_control().map(str::to_string),
+        content_disposition: out.content_disposition().map(str::to_string),
+        content_encoding: out.content_encoding().map(str::to_string),
+        content_language: out.content_language().map(str::to_string),
         last_modified: out
             .last_modified()
             .map(|d| d.secs() * 1000 + i64::from(d.subsec_nanos() / 1_000_000)),

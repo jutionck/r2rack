@@ -4,7 +4,9 @@
 pub mod copy;
 pub mod delete;
 pub mod download;
+pub mod headers;
 pub mod journal;
+pub mod metadata;
 pub mod paths;
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -53,6 +55,7 @@ pub enum Mode {
     Move,
     Rename,
     Delete,
+    Metadata,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,7 +395,9 @@ struct Resolved {
 async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
     let (src, dst) = match spec {
         Spec::Download { req } => (req.account_id.clone(), None),
-        Spec::Upload { account_id, .. } | Spec::Delete { account_id, .. } => (account_id.clone(), None),
+        Spec::Upload { account_id, .. } | Spec::Delete { account_id, .. } | Spec::Metadata { account_id, .. } => {
+            (account_id.clone(), None)
+        }
         Spec::Copy { req, .. } => (req.src_account_id.clone(), Some(req.dst_account_id.clone())),
     };
     let (acc, client) = match spec {
@@ -434,6 +439,12 @@ fn job_for(spec: &Spec, r: &Resolved, label: String, files_total: u64, files_ski
         }
         Spec::Delete { bucket, prefix, entries, .. } => {
             let mut j = new_job(Mode::Delete, label, &r.acc, bucket.clone(), format!("{bucket}/{prefix}"));
+            j.bytes_total = entries.iter().map(|e| e.size).sum();
+            j.target = Some(target(&r.acc, bucket, prefix));
+            j
+        }
+        Spec::Metadata { bucket, prefix, entries, .. } => {
+            let mut j = new_job(Mode::Metadata, label, &r.acc, bucket.clone(), format!("{bucket}/{prefix}"));
             j.bytes_total = entries.iter().map(|e| e.size).sum();
             j.target = Some(target(&r.acc, bucket, prefix));
             j
@@ -533,6 +544,12 @@ fn launch(transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, r: Resolved, done
                     Ok(())
                 };
                 finish(&ctx, result, "delete");
+            }
+            Spec::Metadata { bucket, entries, changes, .. } => {
+                let entries: Vec<_> = entries.into_iter().filter(|e| !done.contains(&e.key)).collect();
+                ctx.update(|j| j.status = Status::Running);
+                metadata::run(&ctx, &r.client, &bucket, file_slots, entries, changes).await;
+                finish(&ctx, Ok(()), "update");
             }
         }
     });
@@ -960,6 +977,10 @@ pub async fn start_plan(
             let total = entries.len() as u64;
             (Spec::Delete { account_id, bucket, prefix, entries, delete_bucket }, total, total)
         }
+        Spec::Metadata { account_id, bucket, prefix, entries, changes } => {
+            let total = entries.len() as u64;
+            (Spec::Metadata { account_id, bucket, prefix, entries, changes }, total, total)
+        }
         Spec::Download { .. } => return Err(AppError::Invalid("Not a plan".into())),
     };
     // Only uploads and plain copies are checked; a move or rename already removed sources.
@@ -1010,6 +1031,46 @@ pub async fn plan_delete(
                 entries,
                 delete_bucket: false,
             },
+        },
+    );
+    Ok(summary)
+}
+
+/// List the files whose headers an edit would change. Folders are listed (Class A);
+/// each file then costs a HEAD (Class B) and, if it differs, one CopyObject (Class A).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn plan_metadata(
+    app: AppHandle,
+    transfers: State<'_, Transfers>,
+    account_id: String,
+    bucket: String,
+    base_prefix: String,
+    selections: Vec<String>,
+    label: String,
+    changes: headers::MetaChanges,
+) -> AppResult<PlanSummary> {
+    valid_folder(&base_prefix)?;
+    if selections.is_empty() || selections.iter().any(|s| s.is_empty() || !s.starts_with(&base_prefix) || s == &base_prefix) {
+        return Err(AppError::Invalid("Select the files to change".into()));
+    }
+    let changes = changes.validated()?;
+    let (_, client) = account_client(app, account_id.clone()).await?;
+    let listing = copy::enumerate(&client, &bucket, &base_prefix, &selections, &base_prefix).await?;
+    // Folder markers have no content worth headers; only files are changed.
+    let entries: Vec<metadata::MetaEntry> =
+        listing.entries.iter().map(|e| metadata::MetaEntry { key: e.src_key.clone(), size: e.size }).collect();
+    if entries.is_empty() {
+        return Err(AppError::Invalid("There are no files to change here".into()));
+    }
+    let summary = summarize(entries.iter().map(|e| (e.key.as_str(), e.size)), &HashSet::new(), &base_prefix, &[]);
+    store_plan(
+        &transfers,
+        Plan {
+            id: summary.id.clone(),
+            label,
+            existing: HashSet::new(),
+            work: Spec::Metadata { account_id, bucket, prefix: base_prefix, entries, changes },
         },
     );
     Ok(summary)
@@ -1215,6 +1276,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         Spec::Upload { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
         Spec::Copy { entries, .. } => done_of(entries.iter().map(|e| (&e.src_key, e.size)), &done),
         Spec::Delete { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
+        Spec::Metadata { entries, .. } => done_of(entries.iter().map(|e| (&e.key, e.size)), &done),
     };
     let download = matches!(spec, Spec::Download { .. });
     c.cancel.store(false, Ordering::Relaxed);

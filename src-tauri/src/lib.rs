@@ -101,6 +101,7 @@ pub fn run() {
             transfer::plan_upload,
             transfer::plan_copy,
             transfer::plan_delete,
+            transfer::plan_metadata,
             transfer::plan_rename,
             transfer::start_plan,
             transfer::discard_plan,

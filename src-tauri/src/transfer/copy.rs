@@ -18,13 +18,14 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use super::JobCtx;
+use super::headers::{Headers, headers_from, with_headers};
 use super::download::{Fail, next_chunk, pause, with_retry};
 use super::upload::{MAX_KEY, MAX_PARTS, PART_SIZE, PARTS_PER_FILE, call, md5_b64, part_size};
 use crate::error::{AppError, AppResult};
 use crate::r2_client::classify;
 
 /// CopyObject handles objects up to 5 GiB; larger ones are copied in parts.
-const COPY_OBJECT_LIMIT: u64 = 5 << 30;
+pub(super) const COPY_OBJECT_LIMIT: u64 = 5 << 30;
 /// Smallest part for a server-side multipart copy.
 const COPY_PART_SIZE: u64 = 512 << 20;
 /// Ranged re-GETs allowed per object when the source connection drops.
@@ -243,7 +244,7 @@ pub async fn run(
 }
 
 /// `bucket/key` for the x-amz-copy-source header, with the key percent-encoded.
-fn copy_source(bucket: &str, key: &str) -> String {
+pub(super) fn copy_source(bucket: &str, key: &str) -> String {
     let mut out = format!("{bucket}/");
     for b in key.bytes() {
         match b {
@@ -254,7 +255,7 @@ fn copy_source(bucket: &str, key: &str) -> String {
     out
 }
 
-fn quoted(etag: &Option<String>) -> Option<String> {
+pub(super) fn quoted(etag: &Option<String>) -> Option<String> {
     etag.as_ref().map(|t| format!("\"{t}\""))
 }
 
@@ -278,24 +279,35 @@ async fn server_copy(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, e: &CopyEntry) -
         return Ok(());
     }
 
-    // Large object: multipart upload whose parts are ranges copied inside R2.
+    // Large object: copied in parts, which don't carry the headers, so read them first.
     let head = with_retry(ctx, || call(ctx, src.client.head_object().bucket(&src.bucket).key(&e.src_key).send())).await?;
+    let headers = headers_from!(&head);
+    multipart_copy(ctx, src, &e.src_key, dst, &e.dst_key, e.size, quoted(&e.etag), &headers).await
+}
+
+/// Copy an object above the CopyObject limit as a multipart upload whose parts are
+/// ranges copied inside R2, giving the new object `headers`. Source and destination
+/// may be the same key (a metadata edit); R2 swaps the object in on completion.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn multipart_copy(
+    ctx: &Arc<JobCtx>,
+    src: &Side,
+    src_key: &str,
+    dst: &Side,
+    dst_key: &str,
+    size: u64,
+    etag: Option<String>,
+    headers: &Headers,
+) -> Result<(), Fail> {
+    let source = copy_source(&src.bucket, src_key);
     let created = with_retry(ctx, || {
-        call(
-            ctx,
-            dst.client
-                .create_multipart_upload()
-                .bucket(&dst.bucket)
-                .key(&e.dst_key)
-                .set_content_type(head.content_type().map(str::to_string))
-                .send(),
-        )
+        call(ctx, with_headers!(dst.client.create_multipart_upload().bucket(&dst.bucket).key(dst_key), headers).send())
     })
     .await?;
     let upload_id = created.upload_id().map(str::to_string).ok_or_else(|| Fail::Fatal("R2 did not return an upload ID".into()))?;
 
-    let part = COPY_PART_SIZE.max(e.size.div_ceil(MAX_PARTS).div_ceil(1 << 20) * (1 << 20));
-    let count = e.size.div_ceil(part);
+    let part = COPY_PART_SIZE.max(size.div_ceil(MAX_PARTS).div_ceil(1 << 20) * (1 << 20));
+    let count = size.div_ceil(part);
     let mut parts = Vec::with_capacity(count as usize);
     let mut set = JoinSet::new();
     let mut next = 0u64;
@@ -305,15 +317,15 @@ async fn server_copy(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, e: &CopyEntry) -
             let n = next;
             next += 1;
             let start = n * part;
-            let end = (start + part).min(e.size) - 1;
+            let end = (start + part).min(size) - 1;
             let (ctx, client, bucket, key, upload_id, source, etag) = (
                 ctx.clone(),
                 dst.client.clone(),
                 dst.bucket.clone(),
-                e.dst_key.clone(),
+                dst_key.to_string(),
                 upload_id.clone(),
                 source.clone(),
-                quoted(&e.etag),
+                etag.clone(),
             );
             set.spawn(async move {
                 let number = (n + 1) as i32;
@@ -360,7 +372,7 @@ async fn server_copy(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, e: &CopyEntry) -
             Ok(parts)
         }
     };
-    finish_multipart(ctx, dst, &e.dst_key, &upload_id, parts).await
+    finish_multipart(ctx, dst, dst_key, &upload_id, parts).await
 }
 
 /// Complete the multipart upload, or abort it so no orphaned parts stay stored.
@@ -407,7 +419,7 @@ struct SourceReader<'a> {
     body: Option<ByteStream>,
     leftover: Bytes,
     resumes: u32,
-    content_type: Option<String>,
+    headers: Option<Headers>,
 }
 
 impl<'a> SourceReader<'a> {
@@ -421,7 +433,7 @@ impl<'a> SourceReader<'a> {
             body: None,
             leftover: Bytes::new(),
             resumes: 0,
-            content_type: None,
+            headers: None,
         }
     }
 
@@ -431,8 +443,8 @@ impl<'a> SourceReader<'a> {
             req = req.range(format!("bytes={}-", self.pos));
         }
         let out = call(self.ctx, req.send()).await?;
-        if self.content_type.is_none() {
-            self.content_type = out.content_type().map(str::to_string);
+        if self.headers.is_none() {
+            self.headers = Some(headers_from!(&out));
         }
         self.body = Some(out.body);
         Ok(())
@@ -503,15 +515,11 @@ async fn stream_copy(
         // `read` opens the GET itself and retries or resumes it on connection errors.
         let data = reader.read(e.size).await?;
         let md5 = md5_b64(&data);
-        let content_type = reader.content_type.clone();
+        let headers = reader.headers.clone().unwrap_or_default();
         with_retry(ctx, || {
             call(
                 ctx,
-                dst.client
-                    .put_object()
-                    .bucket(&dst.bucket)
-                    .key(&e.dst_key)
-                    .set_content_type(content_type.clone())
+                with_headers!(dst.client.put_object().bucket(&dst.bucket).key(&e.dst_key), &headers)
                     .content_length(e.size as i64)
                     .content_md5(&md5)
                     .body(ByteStream::from(data.clone()))
@@ -525,19 +533,12 @@ async fn stream_copy(
 
     let part = part_size(e.size);
     let count = e.size.div_ceil(part);
-    // Read the first part before creating the upload, so the content type is known.
+    // Read the first part before creating the upload, so the headers are known.
     let first_permit = part_slots.clone().acquire_owned().await.map_err(|_| Fail::Canceled)?;
     let mut first = Some((first_permit, reader.read(part.min(e.size)).await?));
+    let headers = reader.headers.clone().unwrap_or_default();
     let created = with_retry(ctx, || {
-        call(
-            ctx,
-            dst.client
-                .create_multipart_upload()
-                .bucket(&dst.bucket)
-                .key(&e.dst_key)
-                .set_content_type(reader.content_type.clone())
-                .send(),
-        )
+        call(ctx, with_headers!(dst.client.create_multipart_upload().bucket(&dst.bucket).key(&e.dst_key), &headers).send())
     })
     .await?;
     let upload_id = created.upload_id().map(str::to_string).ok_or_else(|| Fail::Fatal("R2 did not return an upload ID".into()))?;
@@ -688,6 +689,42 @@ mod tests {
         assert!(s.objects.get("dst/archive/photos/big.bin") == Some(&big), "streamed copy differs");
         assert!(!s.objects.contains_key("src/photos/big.bin"), "move left the original");
         assert!(!s.objects.contains_key("src/photos/a b.jpg"), "move left the original");
+    }
+
+    #[tokio::test]
+    async fn copies_keep_every_header() {
+        let (client, state) = fake_s3().await;
+        let h = vec![
+            ("cache-control".to_string(), "public, max-age=60".to_string()),
+            ("content-disposition".to_string(), "attachment".to_string()),
+            ("content-type".to_string(), "text/css".to_string()),
+            ("x-amz-meta-owner".to_string(), "ana".to_string()),
+        ];
+        {
+            let mut s = state.lock().unwrap();
+            s.objects.insert("src/a.css".into(), b"body{}".to_vec());
+            s.headers.insert("src/a.css".into(), h.clone());
+        }
+        // Between accounts the object streams through the app (GET, then PUT).
+        let src = Arc::new(Side { client: client.clone(), bucket: "src".into() });
+        let dst = Arc::new(Side { client: client.clone(), bucket: "dst".into() });
+        let c = ctx();
+        run(&c, src.clone(), dst.clone(), false, false, Arc::new(Semaphore::new(2)), Arc::new(Semaphore::new(2)), vec![entry("a.css", "a.css", b"body{}")]).await;
+        assert_eq!(c.snapshot().failures, Vec::<String>::new());
+        assert_eq!(state.lock().unwrap().headers["dst/a.css"], h);
+
+        // Large objects are copied in parts; the headers are set on the new upload.
+        let c = ctx();
+        let new = Headers {
+            content_type: Some("text/plain".into()),
+            metadata: [("owner".to_string(), "bo".to_string())].into(),
+            ..Default::default()
+        };
+        let tag = quoted(&entry("a.css", "a.css", b"body{}").etag);
+        assert!(multipart_copy(&c, &src, "a.css", &src, "a.css", 6, tag, &new).await.is_ok());
+        let s = state.lock().unwrap();
+        assert_eq!(s.objects["src/a.css"], b"body{}");
+        assert_eq!(s.headers["src/a.css"], vec![("content-type".into(), "text/plain".into()), ("x-amz-meta-owner".into(), "bo".into())]);
     }
 
     #[tokio::test]

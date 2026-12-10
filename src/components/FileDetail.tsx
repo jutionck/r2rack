@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Check, Copy, Download, FolderOpen, X } from "lucide-react";
+import { Check, Copy, Download, FolderOpen, Tags, X } from "lucide-react";
 import { Button, IconButton, Notice, ProgressBar, Spinner } from "./ui";
 import { api, errorMessage, type ObjectMeta, type TextPreview } from "../lib/api";
 import { downloadFile } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
-import { cancelJob, useJob } from "../lib/transfers";
+import { cancelJob, onWriteFinished, useJob } from "../lib/transfers";
 
 type Kind = "image" | "video" | "audio" | "pdf" | "text" | "none";
 
@@ -36,12 +36,14 @@ export default function FileDetail({
   bucket,
   objectKey,
   name,
+  onEditMetadata,
   onClose,
 }: {
   accountId: string;
   bucket: string;
   objectKey: string;
   name: string;
+  onEditMetadata: () => void;
   onClose: () => void;
 }) {
   const [meta, setMeta] = useState<ObjectMeta | null>(null);
@@ -53,12 +55,21 @@ export default function FileDetail({
   const job = useJob(jobId);
   const active = job && !["done", "error", "canceled", "paused"].includes(job.status);
 
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     api
       .headObject(accountId, bucket, objectKey)
       .then(setMeta)
       .catch((e) => setMetaError(errorMessage(e)));
-  }, [accountId, bucket, objectKey]);
+  }, [accountId, bucket, objectKey, reload]);
+  // Show the new headers once a metadata edit in this bucket finishes.
+  useEffect(
+    () =>
+      onWriteFinished((j) => {
+        if (j.mode === "metadata" && j.accountId === accountId && j.bucket === bucket) setReload((n) => n + 1);
+      }),
+    [accountId, bucket],
+  );
 
   async function download() {
     setDlError(null);
@@ -173,6 +184,26 @@ export default function FileDetail({
               <Meta label="Type">
                 <span className="font-mono">{meta.contentType ?? "—"}</span>
               </Meta>
+              {meta.cacheControl && (
+                <Meta label="Cache-Control">
+                  <span className="font-mono [overflow-wrap:anywhere] select-text">{meta.cacheControl}</span>
+                </Meta>
+              )}
+              {meta.contentDisposition && (
+                <Meta label="Content-Disposition">
+                  <span className="font-mono [overflow-wrap:anywhere] select-text">{meta.contentDisposition}</span>
+                </Meta>
+              )}
+              {meta.contentEncoding && (
+                <Meta label="Content-Encoding">
+                  <span className="font-mono">{meta.contentEncoding}</span>
+                </Meta>
+              )}
+              {meta.contentLanguage && (
+                <Meta label="Content-Language">
+                  <span className="font-mono">{meta.contentLanguage}</span>
+                </Meta>
+              )}
               <Meta label="Modified">
                 <span className="tabular-nums">{formatDate(meta.lastModified)}</span>
               </Meta>
@@ -187,6 +218,11 @@ export default function FileDetail({
             </>
           )}
         </dl>
+        {meta && (
+          <Button size="sm" variant="ghost" icon={<Tags size={14} />} onClick={onEditMetadata}>
+            Edit metadata
+          </Button>
+        )}
       </div>
     </aside>
   );

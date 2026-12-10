@@ -40,7 +40,7 @@ export function upsertJob(job: Job) {
     // Cached listings of the target folder (and, for a move, the source bucket) are stale.
     const t = job.target;
     listingCache.delete(listingKey({ accountId: t.accountId, bucket: t.bucket, prefix: t.prefix }));
-    if (job.mode === "move" || job.mode === "rename" || job.mode === "delete") {
+    if (job.mode === "move" || job.mode === "rename" || job.mode === "delete" || job.mode === "metadata") {
       const src = `${job.accountId}\u0000${job.bucket}\u0000`;
       for (const k of listingCache.keys()) if (k.startsWith(src)) listingCache.delete(k);
     }

@@ -149,7 +149,7 @@ pub async fn run(
         Mode::File => run_file(ctx, client, file_slots, &req.bucket, &entries[0], dest).await,
         Mode::Folder => run_folder(ctx, client, file_slots, &req.bucket, entries, dest).await,
         Mode::Zip => run_zip(ctx, client, file_slots, &req.bucket, entries, dest).await,
-        Mode::Upload | Mode::Copy | Mode::Move | Mode::Rename | Mode::Delete => Err(AppError::Invalid("Not a download".into())),
+        Mode::Upload | Mode::Copy | Mode::Move | Mode::Rename | Mode::Delete | Mode::Metadata => Err(AppError::Invalid("Not a download".into())),
     }
 }
 

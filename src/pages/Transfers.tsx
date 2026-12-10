@@ -12,6 +12,7 @@ import {
   Pause,
   PencilLine,
   Play,
+  Tags,
   Trash2,
   Upload,
   X,
@@ -43,6 +44,7 @@ const MODE_ICON = {
   move: ArrowRightLeft,
   rename: PencilLine,
   delete: Trash2,
+  metadata: Tags,
 };
 const RUNNING: Partial<Record<TransferMode, string>> = {
   upload: "Uploading",
@@ -50,7 +52,10 @@ const RUNNING: Partial<Record<TransferMode, string>> = {
   move: "Moving",
   rename: "Renaming",
   delete: "Deleting",
+  metadata: "Updating",
 };
+/** Jobs that change objects where they are: no destination, no throughput. */
+const IN_PLACE: TransferMode[] = ["delete", "metadata"];
 
 function formatEta(seconds: number) {
   if (!isFinite(seconds) || seconds <= 0) return "";
@@ -132,13 +137,13 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-3">
             {color && <AccountDot color={color} />}
             <span className="shrink-0">{job.accountName}</span>
-            {job.mode !== "upload" && job.mode !== "delete" && (
+            {job.mode !== "upload" && !IN_PLACE.includes(job.mode) && (
               <>
                 <span>·</span>
                 <span className="shrink-0">{job.bucket}</span>
               </>
             )}
-            <span>{job.mode === "delete" ? "·" : "→"}</span>
+            <span>{IN_PLACE.includes(job.mode) ? "·" : "→"}</span>
             {job.target && job.target.accountId !== job.accountId && (
               <span className="shrink-0">{job.target.accountName} ·</span>
             )}
@@ -165,8 +170,8 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
                   job.verified !== null && job.filesFailed === 0 && `${n(job.verified)} checked at the destination`,
                   job.filesSkipped > 0 &&
                     `${n(job.filesSkipped)} skipped, ${job.target ? "already at the destination" : "already up to date"}`,
-                  job.mode !== "delete" && job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
-                  job.mode !== "delete" && job.status === "running" && eta,
+                  !IN_PLACE.includes(job.mode) && job.status === "running" && job.speed > 0 && `${formatBytes(job.speed)}/s`,
+                  !IN_PLACE.includes(job.mode) && job.status === "running" && eta,
                 ]
                   .filter(Boolean)
                   .join(" · ")}

@@ -20,6 +20,7 @@ import {
   PencilLine,
   RefreshCw,
   Search,
+  Tags,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import ConflictConfirm, { type WriteVerb } from "../components/ConflictConfirm";
 import DestinationPicker from "../components/DestinationPicker";
 import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
+import MetadataDialog from "../components/MetadataDialog";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import BucketSettings from "../components/BucketSettings";
 import UploadLinkDialog from "../components/UploadLinkDialog";
@@ -586,6 +588,8 @@ function ObjectView({
   const [confirm, setConfirm] = useState<{ plan: PlanSummary; verb: WriteVerb; target: string } | null>(null);
   const [picking, setPicking] = useState<"copy" | "move" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** Keys and folders whose metadata is being edited. */
+  const [editingMeta, setEditingMeta] = useState<string[] | null>(null);
   /** Folder an upload link is being made for. */
   const [uploadLink, setUploadLink] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ plan: PlanSummary; names: string[] } | null>(null);
@@ -838,6 +842,7 @@ function ObjectView({
         await item("Copy to…", () => setPicking("copy")),
         await item("Move to…", () => setPicking("move")),
         ...(many ? [] : [await item("Rename…", () => setRenaming(id))]),
+        await item("Edit metadata…", () => setEditingMeta(sel)),
         await sep(),
         await item(many ? `Delete ${count(sel.length, "item")}…` : "Delete…", () => planDelete(sel), !planning),
       ];
@@ -860,6 +865,7 @@ function ObjectView({
       bucket={location.bucket}
       objectKey={selected.key}
       name={selected.name}
+      onEditMetadata={() => setEditingMeta([selected.key])}
       onClose={() => setSelected(null)}
     />
   );
@@ -974,6 +980,12 @@ function ObjectView({
                         },
                       ]
                     : []),
+                  {
+                    icon: <Tags size={16} />,
+                    title: "Edit metadata…",
+                    description: "Content-Type, Cache-Control and custom metadata",
+                    onClick: () => setEditingMeta([...checked]),
+                  },
                   {
                     icon: <Trash2 size={16} />,
                     title: "Delete…",
@@ -1106,6 +1118,21 @@ function ObjectView({
                 setNotice({ ok: true, text: `Added to queue: ${job.label}` });
               }}
               onCancel={() => setRenaming(null)}
+            />
+          )}
+          {editingMeta && (
+            <MetadataDialog
+              accountId={location.accountId}
+              bucket={location.bucket}
+              basePrefix={location.prefix}
+              selections={editingMeta}
+              onStarted={(job) => {
+                upsertJob(job);
+                setEditingMeta(null);
+                setChecked(new Set());
+                setNotice({ ok: true, text: `Added to queue: ${job.label}` });
+              }}
+              onCancel={() => setEditingMeta(null)}
             />
           )}
           {deleting && (

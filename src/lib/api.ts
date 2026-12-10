@@ -14,6 +14,7 @@ const REMOTE = new Set([
   "plan_upload",
   "plan_copy",
   "plan_delete",
+  "plan_metadata",
   "plan_rename",
   "get_usage",
   "create_share_link",
@@ -163,9 +164,26 @@ export interface ObjectMeta {
   key: string;
   size: number;
   contentType: string | null;
+  cacheControl: string | null;
+  contentDisposition: string | null;
+  contentEncoding: string | null;
+  contentLanguage: string | null;
   lastModified: number | null;
   etag: string | null;
   metadata: Record<string, string>;
+}
+
+/** Headers: omitted keeps the value, "" removes it, anything else replaces it. */
+export interface MetaChanges {
+  contentType?: string;
+  cacheControl?: string;
+  contentDisposition?: string;
+  contentEncoding?: string;
+  contentLanguage?: string;
+  setMetadata?: Record<string, string>;
+  removeMetadata?: string[];
+  /** Start from no custom metadata (single-file edits send the whole list). */
+  replaceMetadata?: boolean;
 }
 
 export interface TextPreview {
@@ -173,7 +191,7 @@ export interface TextPreview {
   truncated: boolean;
 }
 
-export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move" | "rename" | "delete";
+export type TransferMode = "file" | "folder" | "zip" | "upload" | "copy" | "move" | "rename" | "delete" | "metadata";
 export type TransferStatus =
   | "queued"
   | "paused"
@@ -388,6 +406,9 @@ export const api = {
   /** Lists what would be deleted; nothing is deleted until startPlan. */
   planDelete: (accountId: string, bucket: string, basePrefix: string, selections: string[], label: string) =>
     invoke<PlanSummary>("plan_delete", { accountId, bucket, basePrefix, selections, label }),
+  /** Lists the files an edit would change; nothing changes until startPlan. */
+  planMetadata: (accountId: string, bucket: string, basePrefix: string, selections: string[], label: string, changes: MetaChanges) =>
+    invoke<PlanSummary>("plan_metadata", { accountId, bucket, basePrefix, selections, label, changes }),
   /** Fails when the new name is taken. `key` is an object key or a folder prefix ending in "/". */
   planRename: (accountId: string, bucket: string, key: string, newName: string) =>
     invoke<PlanSummary>("plan_rename", { accountId, bucket, key, newName }),
