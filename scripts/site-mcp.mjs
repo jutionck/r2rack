@@ -42,47 +42,69 @@ const page = `<!doctype html>
   <meta property="og:title" content="r2rack for AI assistants (MCP)">
   <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
   <meta property="og:url" content="https://r2rack.jutionck.com/mcp.html">
+  <meta name="theme-color" content="#000000">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://r2rack.jutionck.com/mcp.html">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
 </head>
 <body>
   <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
   <nav>
-    <div class="wrap">
-      <a class="logo" href="./" aria-label="r2rack home">
-        <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>
-        r2rack
-      </a>
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links">
         <a href="./#features">Features</a>
-        <a href="mcp.html">AI assistants</a>
+        <a href="./#migrate">Migrate</a>
+        <a href="mcp.html" aria-current="page">AI assistants</a>
         <a href="./#private">Privacy</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
       </div>
-      <a class="btn sm" href="./#download">Download</a>
+      <a class="pill sm" href="./#download">Download</a>
     </div>
   </nav>
 
-  <main class="wrap doc">
-    <aside class="toc">
-      <p>On this page</p>
-${toc.map((t) => `      <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}</a>`).join("\n")}
-    </aside>
-    <article class="prose">
-      <p class="eyebrow">Guide · MCP</p>
-      <h1>${title}</h1>
-      ${render(intro).replace("<p>", '<p class="lead">')}
-      ${render(body)}
-    </article>
+  <main>
+    <header class="dark doc-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Guide · MCP</p>
+        <h1>${title}</h1>
+        ${render(intro).replace("<p>", '<p class="lead">')}
+      </div>
+    </header>
+
+    <div class="light">
+      <div class="wide doc">
+        <aside class="toc">
+          <p>On this page</p>
+${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}</a>`).join("\n")}
+        </aside>
+        <article class="prose">
+          ${render(body)}
+        </article>
+      </div>
+    </div>
   </main>
 
   <footer>
-    <div class="wrap">
+    <div class="wide">
       <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
       <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/MCP.md">Edit this page on GitHub</a></span>
     </div>
   </footer>
+
+  <script>
+    // Mark the section being read in the contents list.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
+      const seen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) {
+          links.forEach((a) => a.classList.remove("on"));
+          links.get(e.target.id)?.classList.add("on");
+        }
+      }, { rootMargin: "-80px 0px -70% 0px" });
+      document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
 </body>
 </html>
 `;

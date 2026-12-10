@@ -33,7 +33,7 @@ nav .wide { display: flex; align-items: center; gap: 28px; height: 52px; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; text-decoration: none; color: var(--ink); }
 .links { display: flex; gap: 24px; margin-left: auto; font-size: 13px; }
 .links a { color: var(--ink-2); text-decoration: none; transition: color .15s ease-out; }
-.links a:hover { color: var(--ink); }
+.links a:hover, .links a[aria-current] { color: var(--ink); }
 @media (max-width: 720px) { .links { display: none; } nav .pill { margin-left: auto; } }
 
 /* Buttons */
@@ -152,3 +152,36 @@ footer a { color: var(--ink-2); }
   .hero { padding-top: 64px; }
   .shot { margin-top: 48px; border-radius: 12px; }
 }
+
+/* MCP guide (mcp.html, generated from docs/MCP.md) */
+.doc-hero { padding: 96px 0 112px; }
+.doc-hero h1 { font-size: clamp(40px, 6.4vw, 80px); }
+.doc-hero .lead a { color: var(--fg); }
+.doc-hero ul { list-style: none; padding: 0; margin: 48px auto 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 880px; text-align: left; }
+.doc-hero li { background: var(--tile); border-radius: 20px 20px 20px 6px; padding: 16px 20px; font-size: 17px; color: var(--ink); }
+.doc-hero li code { color: var(--brand-glow); }
+@media (max-width: 720px) { .doc-hero ul { grid-template-columns: 1fr; } }
+.doc { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 72px; align-items: start; padding-top: 96px; padding-bottom: 128px; }
+.toc { position: sticky; top: 88px; font-size: 14px; }
+.toc p { font-size: 12px; font-weight: 600; color: var(--fg-3); margin: 0 0 12px; }
+.toc a { display: block; padding: 5px 0; color: var(--fg-2); text-decoration: none; transition: color .15s ease-out; }
+.toc a:hover, .toc a.on { color: var(--fg); }
+.toc a.on { font-weight: 500; }
+.prose { max-width: 720px; min-width: 0; font-size: 17px; }
+.prose h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.1; letter-spacing: -.02em; margin: 88px 0 0; scroll-margin-top: 80px; }
+.prose h2:first-child { margin-top: 0; }
+.prose h3 { font-size: 21px; margin: 40px 0 0; }
+.prose p, .prose li { color: var(--fg-2); line-height: 1.6; }
+.prose p { margin: 16px 0 0; }
+.prose ul, .prose ol { margin: 16px 0 0; padding-left: 22px; }
+.prose li { margin: 8px 0; }
+.prose b, .prose strong { color: var(--fg); font-weight: 600; }
+.prose a { color: var(--accent); }
+.prose :not(pre) > code { background: rgb(0 0 0 / .06); padding: 2px 6px; border-radius: 6px; color: var(--fg); }
+.prose pre { margin: 20px 0 0; padding: 18px 20px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line); overflow-x: auto; font: 14px/1.6 var(--mono); color: var(--fg); }
+.prose table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0 0; font-size: 15px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.prose th { text-align: left; font-weight: 600; color: var(--fg); padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.prose td { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--fg-2); vertical-align: top; }
+.prose tr:last-child td { border-bottom: 0; }
+.prose td code { white-space: nowrap; }
+@media (max-width: 860px) { .doc { grid-template-columns: minmax(0, 1fr); padding-top: 64px; } .toc { display: none; } .prose table { display: block; overflow-x: auto; } }

@@ -8,54 +8,60 @@
   <meta property="og:title" content="r2rack for AI assistants (MCP)">
   <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
   <meta property="og:url" content="https://r2rack.jutionck.com/mcp.html">
+  <meta name="theme-color" content="#000000">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://r2rack.jutionck.com/mcp.html">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
 </head>
 <body>
   <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
   <nav>
-    <div class="wrap">
-      <a class="logo" href="./" aria-label="r2rack home">
-        <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>
-        r2rack
-      </a>
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links">
         <a href="./#features">Features</a>
-        <a href="mcp.html">AI assistants</a>
+        <a href="./#migrate">Migrate</a>
+        <a href="mcp.html" aria-current="page">AI assistants</a>
         <a href="./#private">Privacy</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
       </div>
-      <a class="btn sm" href="./#download">Download</a>
+      <a class="pill sm" href="./#download">Download</a>
     </div>
   </nav>
 
-  <main class="wrap doc">
-    <aside class="toc">
-      <p>On this page</p>
-      <a href="#what-an-assistant-can-and-can-t-do">What an assistant can and can't do</a>
-      <a href="#turn-it-on">Turn it on</a>
-      <a href="#connect-your-client">Connect your client</a>
-      <a href="#set-it-up-by-hand">Set it up by hand</a>
-      <a href="#ask">Ask</a>
-      <a href="#tools">Tools</a>
-      <a href="#costs-and-limits">Costs and limits</a>
-      <a href="#privacy-and-safety">Privacy and safety</a>
-      <a href="#troubleshooting">Troubleshooting</a>
-      <a href="#turn-it-off-or-remove-it">Turn it off or remove it</a>
-      <a href="#for-contributors">For contributors</a>
-    </aside>
-    <article class="prose">
-      <p class="eyebrow">Guide · MCP</p>
-      <h1>r2rack for AI assistants (MCP)</h1>
-      <p class="lead">r2rack can act as a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. Claude Code, Claude Desktop, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, VS Code and other MCP clients can then read the R2 accounts you saved in r2rack and answer questions such as:</p>
+  <main>
+    <header class="dark doc-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Guide · MCP</p>
+        <h1>r2rack for AI assistants (MCP)</h1>
+        <p class="lead">r2rack can act as a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server. Claude Code, Claude Desktop, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, VS Code and other MCP clients can then read the R2 accounts you saved in r2rack and answer questions such as:</p>
 <ul>
 <li>&quot;Which bucket holds last month&#x27;s invoices?&quot;</li>
 <li>&quot;Read <code>config/app.json</code> in the assets bucket and tell me what changed.&quot;</li>
 <li>&quot;Give me a download link for <code>exports/report.csv</code> that works for an hour.&quot;</li>
 <li>&quot;How close is each of my accounts to the free tier?&quot;</li>
 </ul>
-      <h2 id="what-an-assistant-can-and-can-t-do">What an assistant can and can&#x27;t do</h2>
+      </div>
+    </header>
+
+    <div class="light">
+      <div class="wide doc">
+        <aside class="toc">
+          <p>On this page</p>
+          <a href="#what-an-assistant-can-and-can-t-do">What an assistant can and can't do</a>
+          <a href="#turn-it-on">Turn it on</a>
+          <a href="#connect-your-client">Connect your client</a>
+          <a href="#set-it-up-by-hand">Set it up by hand</a>
+          <a href="#ask">Ask</a>
+          <a href="#tools">Tools</a>
+          <a href="#costs-and-limits">Costs and limits</a>
+          <a href="#privacy-and-safety">Privacy and safety</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+          <a href="#turn-it-off-or-remove-it">Turn it off or remove it</a>
+          <a href="#for-contributors">For contributors</a>
+        </aside>
+        <article class="prose">
+          <h2 id="what-an-assistant-can-and-can-t-do">What an assistant can and can&#x27;t do</h2>
 <table><thead><tr><th>Can</th><th>Can&#x27;t</th></tr></thead><tbody><tr><td>List your accounts, buckets and one folder at a time</td><td>Upload, rename, move, copy or delete anything</td></tr><tr><td>Show a file&#x27;s size, type, date, ETag and metadata</td><td>See your Secret Access Keys or analytics tokens</td></tr><tr><td>Read the first 256 KB of a text file</td><td>Read binary files (images, ZIPs, video)</td></tr><tr><td>Create a download link that expires (1 minute to 24 hours)</td><td>Change account settings</td></tr><tr><td>Read storage and operations for an account with an analytics token</td><td>Add usage across accounts (each account is compared with its own free tier)</td></tr></tbody></table>
 <p>There is no server in between. The client starts r2rack on your computer (<code>r2rack mcp</code>), r2rack reads its own database and your OS keychain, and talks to R2 directly, the same way the app does.</p>
 <h2 id="turn-it-on">1. Turn it on</h2>
@@ -140,14 +146,30 @@ printf &#x27;%s\n&#x27; \
 </code></pre>
 <p>Or use the <a href="https://github.com/modelcontextprotocol/inspector">MCP Inspector</a>: <code>npx @modelcontextprotocol/inspector ./target/debug/r2rack mcp</code>.</p>
 <p>Tools must stay read-only, never return secrets, and write diagnostics to stderr only (stdout carries the protocol).</p>
-    </article>
+        </article>
+      </div>
+    </div>
   </main>
 
   <footer>
-    <div class="wrap">
+    <div class="wide">
       <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
       <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/MCP.md">Edit this page on GitHub</a></span>
     </div>
   </footer>
+
+  <script>
+    // Mark the section being read in the contents list.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
+      const seen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) {
+          links.forEach((a) => a.classList.remove("on"));
+          links.get(e.target.id)?.classList.add("on");
+        }
+      }, { rootMargin: "-80px 0px -70% 0px" });
+      document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
 </body>
 </html>
