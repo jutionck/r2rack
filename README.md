@@ -69,7 +69,6 @@ The builds are not code-signed yet, so macOS and Windows show a warning the firs
 With [Homebrew](https://brew.sh):
 
 ```sh
-brew tap jutionck/tap
 brew trust jutionck/tap
 brew install --cask jutionck/tap/r2rack
 ```

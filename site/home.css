@@ -141,7 +141,8 @@ h3 { font-size: 24px; line-height: 1.15; letter-spacing: -.01em; font-weight: 60
 .os .files a:hover { background: #ebebef; }
 .os .files a span { color: #86868b; font: 12px var(--mono); align-self: center; }
 .os .note { font-size: 13px; color: var(--text-2); margin: auto 0 0; }
-.os .note code { display: block; margin-top: 6px; background: var(--paper); padding: 6px 8px; border-radius: 6px; color: var(--text); white-space: nowrap; overflow-x: auto; }
+.os .note + .note { margin-top: 12px; }
+.os .note code { display: block; margin-top: 6px; font-size: 12px; line-height: 1.6; background: var(--paper); padding: 6px 8px; border-radius: 6px; color: var(--text); white-space: nowrap; overflow-x: auto; }
 @media (max-width: 860px) { .os { grid-template-columns: 1fr; } }
 .os-note { margin: 24px auto 0; font-size: 15px; color: var(--fg-2); max-width: 40em; }
 .os-note a { color: var(--accent); }
