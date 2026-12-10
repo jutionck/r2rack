@@ -48,6 +48,7 @@ Available now:
 - A background transfer queue with progress, retries, pause and resume, and cancel. The queue survives restarts: unfinished transfers come back paused and continue with the files that aren't done yet, and failed files can be retried
 - Storage per bucket and operations this month for each account, compared with that account's free tier (needs an optional analytics token, see below)
 - Optional read-only access for AI assistants (Claude, Cursor) through MCP, off by default (see [AI assistants](#ai-assistants-mcp))
+- Your own servers (a VPS, a NAS, any machine with SSH): add them with a key file, your SSH agent or a password, then browse their folders, preview files and download files or whole folders to your computer, next to your R2 buckets in the Browser. r2rack checks the server's host key (from `~/.ssh/known_hosts`, or one you confirm on the first connection) before logging in
 - Light and dark themes
 
 ## Install
@@ -122,6 +123,7 @@ Full guide, including manual setup for every client, the `/r2rack` shortcuts, co
 ## How your credentials are handled
 
 - The Secret Access Key and the optional analytics token are stored in the operating system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Account names and IDs are kept in a local SQLite database without the secret.
+- Server passwords and key passphrases go to the keychain too. For key files r2rack keeps only the path; the key stays where it is. The trusted host key fingerprint is stored with the server.
 - For a migration from another S3-compatible service, its Secret Access Key is kept in memory. It is written to the keychain only while a migration job needs it (so a paused job can resume after a restart) and deleted when the job is done, canceled or cleared.
 - r2rack has no server. The app signs requests locally and talks to `https://<account_id>.r2.cloudflarestorage.com` over HTTPS (and `https://api.cloudflare.com` for usage analytics, `github.com` for update checks); files stream directly between your disk and R2.
 - List operations are billed by Cloudflare as Class A operations, so r2rack never refreshes listings in the background. Listings are cached for the session and reloaded only when you ask.

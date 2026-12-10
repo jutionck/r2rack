@@ -68,7 +68,8 @@ src/ (React)
 - **Done (v0.7 work).** Edit metadata: Content-Type, Cache-Control, Content-Disposition, Content-Encoding, Content-Language and custom `x-amz-meta-*` values, for one file (current values shown) or many files and folders (only filled-in fields change, plus remove options). Each file gets a HEAD, then a CopyObject onto itself with the new headers (If-Match on the version read); files already matching are skipped; above 5 GiB the copy goes in parts. Runs as a saved transfer job. Copies (large server-side and between accounts) now carry all these headers, not only Content-Type.
 - **Done (v0.7 work).** Homebrew tap `jutionck/homebrew-tap` with an r2rack cask, updated by a workflow when a release is published.
 - **Done (v0.7 work).** Large preview: Space, double-click or "Open large" shows the file full window; arrow keys move through the files of the folder; text, images, video, audio and PDF.
-- Next ideas: more package managers (winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
+- **Done (v0.7 work).** Servers over SSH (SFTP), read only: `servers.rs` (russh + russh-sftp), login by key file, SSH agent or password (secrets in the keychain), host key checked against `known_hosts` or a fingerprint trusted in the form. Browser tree has a Servers group; `ServerView` browses, previews (text, plus media through the `srv` URI scheme with Range) and downloads files or folders as saved transfer jobs (`Spec::ServerDownload`).
+- Next: copy and move from a server into R2 (and a server as a Migrate source). Then more package managers (winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).
