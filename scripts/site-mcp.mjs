@@ -41,10 +41,10 @@ const page = `<!doctype html>
   <meta name="description" content="Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.">
   <meta property="og:title" content="r2rack for AI assistants (MCP)">
   <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
-  <meta property="og:url" content="https://r2rack.jutionck.com/mcp.html">
+  <meta property="og:url" content="https://r2rack.jutionck.com/mcp">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://r2rack.jutionck.com/mcp.html">
+  <link rel="canonical" href="https://r2rack.jutionck.com/mcp">
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
@@ -55,7 +55,7 @@ const page = `<!doctype html>
       <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
-        <a href="mcp.html" aria-current="page">AI assistants</a>
+        <a href="mcp" aria-current="page">AI assistants</a>
         <a href="./#private">Privacy</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
         <a class="pill menu-dl" href="./#download">Download</a>
