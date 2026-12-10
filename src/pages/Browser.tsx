@@ -383,6 +383,9 @@ function AccountTree({
 // Right panel: folder / object listing
 // ---------------------------------------------------------------------------
 
+/** Folder just left with Backspace, so the parent's cursor starts on it. */
+let cameFrom: string | null = null;
+
 type Row =
   | { type: "folder"; name: string; prefix: string }
   | { type: "object"; name: string; key: string; size: number; lastModified: number | null };
@@ -906,6 +909,68 @@ function ObjectView({
     overscan: 12,
   });
 
+  // --- Keyboard cursor ---------------------------------------------------
+  // Up/Down move through the rows (a file opens in the detail panel), Enter opens
+  // a folder or shows a file large, Backspace or Cmd/Ctrl+Up goes to the parent.
+  const [cursor, setCursor] = useState<string | null>(() => {
+    const from = cameFrom;
+    cameFrom = null;
+    return from;
+  });
+  // Scroll the folder we came back from into view once the rows are in.
+  const cursorShown = useRef(false);
+  useEffect(() => {
+    if (cursorShown.current || !cursor || !rows.length) return;
+    cursorShown.current = true;
+    const i = rows.findIndex((r) => rowId(r) === cursor);
+    if (i >= 0) virtualizer.scrollToIndex(i, { align: "auto" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+  const moveTo = (i: number) => {
+    const row = rows[i];
+    if (!row) return;
+    setCursor(rowId(row));
+    setSelected(row.type === "object" ? { key: row.key, name: row.name } : null);
+    virtualizer.scrollToIndex(i, { align: "auto" });
+  };
+  useEffect(() => {
+    if (look !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey) return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return;
+      if (el instanceof HTMLElement && el.isContentEditable) return;
+      if (document.querySelector("[role=dialog]")) return;
+      const mod = e.metaKey || e.ctrlKey;
+      // The row the keyboard is on: the cursor, else the file open in the panel.
+      const current = rows.findIndex((r) => rowId(r) === (cursor ?? selected?.key));
+      if ((e.key === "Backspace" && !mod) || (e.key === "ArrowUp" && mod)) {
+        if (search || parentPrefix === null) return;
+        cameFrom = location.prefix;
+        goPrefix(parentPrefix);
+      } else if (mod) {
+        return;
+      } else if (e.key === "ArrowDown") {
+        moveTo(current < 0 ? 0 : Math.min(current + 1, rows.length - 1));
+      } else if (e.key === "ArrowUp") {
+        moveTo(current < 0 ? 0 : Math.max(current - 1, 0));
+      } else if (e.key === "Home") {
+        moveTo(0);
+      } else if (e.key === "End") {
+        moveTo(rows.length - 1);
+      } else if (e.key === "Enter" && current >= 0) {
+        const row = rows[current];
+        if (row.type === "folder") goPrefix(row.prefix);
+        else openLook(row.key);
+      } else {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   // Breadcrumb: bucket › … › last two folders when the path is deep.
   const crumbs: { label: string; prefix: string | null }[] = [
     { label: location.bucket, prefix: "" },
@@ -1159,6 +1224,7 @@ function ObjectView({
                 // The detail panel follows the file the viewer ended on.
                 const f = files[look];
                 setLook(null);
+                setCursor(f.key);
                 setSelected({ key: f.key, name: f.name });
               }}
             />
@@ -1297,12 +1363,13 @@ function ObjectView({
                   const id = rowId(row);
                   const isChecked = checked.has(id);
                   const isOpen = row.type === "object" && selected?.key === row.key;
+                  const isCursor = cursor === id;
                   return (
                     <div
                       key={v.key}
                       className={cx(
                         "absolute inset-x-0 top-0 flex items-center pl-3 transition-colors duration-150 ease-out",
-                        isChecked || isOpen ? "bg-brand-soft" : "hover:bg-raised",
+                        isChecked || isOpen ? "bg-brand-soft" : isCursor ? "bg-raised" : "hover:bg-raised",
                       )}
                       style={{ height: v.size, transform: `translateY(${v.start}px)` }}
                       onContextMenu={(e) => openMenu(e, row)}
@@ -1317,9 +1384,11 @@ function ObjectView({
                       </span>
                       <button
                         title={row.type === "object" ? row.key : row.prefix}
-                        onClick={() =>
-                          row.type === "folder" ? goPrefix(row.prefix) : setSelected({ key: row.key, name: row.name })
-                        }
+                        onClick={() => {
+                          setCursor(id);
+                          if (row.type === "folder") goPrefix(row.prefix);
+                          else setSelected({ key: row.key, name: row.name });
+                        }}
                         onDoubleClick={() => row.type === "object" && openLook(row.key)}
                         className={cx(COLS, "h-full min-w-0 flex-1 items-center pr-4 pl-1 text-left text-sm")}
                       >
