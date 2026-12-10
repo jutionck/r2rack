@@ -1,35 +1,12 @@
 import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Check, Copy, Download, FolderOpen, Tags, X } from "lucide-react";
+import { Check, Copy, Download, FolderOpen, Maximize2, Tags, X } from "lucide-react";
+import Preview, { kindOf } from "./Preview";
 import { Button, IconButton, Notice, ProgressBar, Spinner } from "./ui";
-import { api, errorMessage, type ObjectMeta, type TextPreview } from "../lib/api";
+import { api, errorMessage, type ObjectMeta } from "../lib/api";
 import { downloadFile } from "../lib/download";
 import { formatBytes, formatDate } from "../lib/format";
 import { cancelJob, onWriteFinished, useJob } from "../lib/transfers";
-
-type Kind = "image" | "video" | "audio" | "pdf" | "text" | "none";
-
-const EXT: Record<string, Kind> = {};
-for (const e of ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico"]) EXT[e] = "image";
-for (const e of ["mp4", "webm", "mov", "m4v"]) EXT[e] = "video";
-for (const e of ["mp3", "wav", "ogg", "m4a", "aac", "flac"]) EXT[e] = "audio";
-EXT.pdf = "pdf";
-for (const e of [
-  "txt", "md", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "toml", "ini", "log", "env",
-  "html", "css", "js", "mjs", "ts", "tsx", "jsx", "py", "rs", "go", "java", "rb", "php", "sh", "sql",
-  "c", "h", "cpp", "srt", "vtt",
-]) EXT[e] = "text";
-
-function kindOf(name: string, contentType: string | null): Kind {
-  const ct = (contentType ?? "").toLowerCase();
-  if (ct.startsWith("image/")) return "image";
-  if (ct.startsWith("video/")) return "video";
-  if (ct.startsWith("audio/")) return "audio";
-  if (ct === "application/pdf") return "pdf";
-  if (ct.startsWith("text/") || /json|xml|yaml|javascript/.test(ct)) return "text";
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  return EXT[ext] ?? "none";
-}
 
 export default function FileDetail({
   accountId,
@@ -37,6 +14,7 @@ export default function FileDetail({
   objectKey,
   name,
   onEditMetadata,
+  onOpenLarge,
   onClose,
 }: {
   accountId: string;
@@ -44,6 +22,8 @@ export default function FileDetail({
   objectKey: string;
   name: string;
   onEditMetadata: () => void;
+  /** Open the full-window viewer (also Space or double-click in the list). */
+  onOpenLarge: () => void;
   onClose: () => void;
 }) {
   const [meta, setMeta] = useState<ObjectMeta | null>(null);
@@ -108,7 +88,7 @@ export default function FileDetail({
 
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
         {/* Preview */}
-        <div className="overflow-hidden rounded-xl bg-sunken ring-1 ring-line ring-inset">
+        <div className="group relative overflow-hidden rounded-xl bg-sunken ring-1 ring-line ring-inset">
           {metaError ? (
             <Notice tone="error" className="m-2">
               {metaError}
@@ -118,7 +98,19 @@ export default function FileDetail({
               <Spinner />
             </div>
           ) : (
-            <Preview kind={kind} accountId={accountId} bucket={bucket} objectKey={objectKey} name={name} />
+            <>
+              <Preview kind={kind} accountId={accountId} bucket={bucket} objectKey={objectKey} name={name} />
+              {kind !== "none" && (
+                <IconButton
+                  size="sm"
+                  label="Open large (Space)"
+                  onClick={onOpenLarge}
+                  className="absolute top-2 right-2 bg-surface/90 text-fg-2 opacity-0 shadow-sm ring-1 ring-line group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <Maximize2 size={14} />
+                </IconButton>
+              )}
+            </>
           )}
         </div>
 
@@ -235,73 +227,4 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
       <dd className="mt-0.5 text-fg">{children}</dd>
     </div>
   );
-}
-
-function Preview({
-  kind,
-  accountId,
-  bucket,
-  objectKey,
-  name,
-}: {
-  kind: Kind;
-  accountId: string;
-  bucket: string;
-  objectKey: string;
-  name: string;
-}) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [text, setText] = useState<TextPreview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (kind === "none") return;
-    const p =
-      kind === "text"
-        ? api.previewText(accountId, bucket, objectKey).then(setText)
-        : api.presignObject(accountId, bucket, objectKey, kind === "pdf" ? "application/pdf" : undefined).then(setUrl);
-    p.catch((e) => setError(errorMessage(e)));
-  }, [kind, accountId, bucket, objectKey]);
-
-  if (kind === "none") {
-    return <p className="px-6 py-10 text-center text-xs text-fg-3">No preview for this file type</p>;
-  }
-  if (error) {
-    return (
-      <Notice tone="error" className="m-2">
-        {error}
-      </Notice>
-    );
-  }
-  if (!url && !text) {
-    return (
-      <div className="flex h-40 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
-
-  switch (kind) {
-    case "image":
-      return <img src={url!} alt={name} className="mx-auto max-h-80 object-contain" />;
-    case "video":
-      return <video src={url!} controls className="max-h-80 w-full bg-black" />;
-    case "audio":
-      return <audio src={url!} controls className="w-full p-2" />;
-    case "pdf":
-      return <iframe src={url!} title={name} className="h-96 w-full bg-surface" />;
-    case "text":
-      return (
-        <div>
-          <pre className="max-h-96 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-fg select-text">
-            {text!.text}
-          </pre>
-          {text!.truncated && (
-            <p className="border-t border-line px-3 py-2 text-xs text-fg-3">
-              Showing the first 256 KB only
-            </p>
-          )}
-        </div>
-      );
-  }
 }

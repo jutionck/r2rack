@@ -35,6 +35,7 @@ import DestinationPicker from "../components/DestinationPicker";
 import DeleteConfirm from "../components/DeleteConfirm";
 import RenameDialog from "../components/RenameDialog";
 import MetadataDialog from "../components/MetadataDialog";
+import QuickLook, { type LookItem } from "../components/QuickLook";
 import { BucketConfirm, NewBucketDialog } from "../components/BucketDialogs";
 import BucketSettings from "../components/BucketSettings";
 import UploadLinkDialog from "../components/UploadLinkDialog";
@@ -851,6 +852,32 @@ function ObjectView({
     await menu.popup();
   }
 
+  // --- Large preview ----------------------------------------------------
+  const files = useMemo<LookItem[]>(
+    () => rows.flatMap((r) => (r.type === "object" ? [{ key: r.key, name: r.name, size: r.size }] : [])),
+    [rows],
+  );
+  /** Index into `files` shown in the full-window viewer. */
+  const [look, setLook] = useState<number | null>(null);
+  const openLook = (key: string) => {
+    const i = files.findIndex((f) => f.key === key);
+    if (i >= 0) setLook(i);
+  };
+  // Space on the selected file opens it large, unless the user is typing or a dialog is open.
+  useEffect(() => {
+    if (!selected || look !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== " " || e.repeat) return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return;
+      if (document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      openLook(selected.key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const wide = useMediaQuery("(min-width: 1280px)");
   useEffect(() => {
     if (!selected) return;
@@ -866,6 +893,7 @@ function ObjectView({
       objectKey={selected.key}
       name={selected.name}
       onEditMetadata={() => setEditingMeta([selected.key])}
+      onOpenLarge={() => openLook(selected.key)}
       onClose={() => setSelected(null)}
     />
   );
@@ -1120,6 +1148,21 @@ function ObjectView({
               onCancel={() => setRenaming(null)}
             />
           )}
+          {look !== null && files[look] && (
+            <QuickLook
+              accountId={location.accountId}
+              bucket={location.bucket}
+              items={files}
+              index={look}
+              onIndex={setLook}
+              onClose={() => {
+                // The detail panel follows the file the viewer ended on.
+                const f = files[look];
+                setLook(null);
+                setSelected({ key: f.key, name: f.name });
+              }}
+            />
+          )}
           {editingMeta && (
             <MetadataDialog
               accountId={location.accountId}
@@ -1277,6 +1320,7 @@ function ObjectView({
                         onClick={() =>
                           row.type === "folder" ? goPrefix(row.prefix) : setSelected({ key: row.key, name: row.name })
                         }
+                        onDoubleClick={() => row.type === "object" && openLook(row.key)}
                         className={cx(COLS, "h-full min-w-0 flex-1 items-center pr-4 pl-1 text-left text-sm")}
                       >
                         <span className="flex min-w-0 items-center gap-2">
