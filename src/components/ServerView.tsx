@@ -21,6 +21,8 @@ import {
 import Preview, { kindOf } from "./Preview";
 import QuickLook from "./QuickLook";
 import SortHeader from "./SortHeader";
+import DateFilter from "./DateFilter";
+import { describe, inRange, isActive, type DateRange } from "../lib/dateFilter";
 import { sortRows, useSort } from "../lib/sort";
 import { AccountDot, Button, IconButton, Notice, ProgressBar, Spinner, cx } from "./ui";
 import { api, errorMessage, type Server, type ServerDir, type ServerEntry, type ServerFileInfo } from "../lib/api";
@@ -61,6 +63,7 @@ export default function ServerView({
 }) {
   const [state, setState] = useState<Load>({ status: "loading" });
   const [filter, setFilter] = useState("");
+  const [dates, setDates] = useState<DateRange | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<ServerEntry | null>(null);
   const [look, setLook] = useState<number | null>(null);
@@ -105,10 +108,10 @@ export default function ServerView({
     const match = (r: ServerEntry) => !q || r.name.toLowerCase().includes(q);
     return sortRows(
       state.data.folders.filter(match).map((f): Row => ({ ...f, folder: true })),
-      state.data.files.filter(match).map((f): Row => ({ ...f, folder: false })),
+      state.data.files.filter((f) => match(f) && inRange(f.modified, dates)).map((f): Row => ({ ...f, folder: false })),
       sort,
     );
-  }, [state, filter, sort]);
+  }, [state, filter, sort, dates]);
   const allChecked = rows.length > 0 && rows.every((r) => checked.has(r.path));
   const files = useMemo(() => rows.filter((r) => !r.folder), [rows]);
   const parent = dir ? parentOf(dir) : null;
@@ -344,6 +347,7 @@ export default function ServerView({
                 className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
               />
             </label>
+            <DateFilter value={dates} onChange={setDates} />
             <Button size="sm" icon={<Download size={16} />} onClick={() => downloadItems()} disabled={state.status !== "ok"}>
               {checked.size > 0 ? `Download ${count(checked.size, "item")}` : "Download folder"}
             </Button>
@@ -389,7 +393,7 @@ export default function ServerView({
             </div>
           ) : rows.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-sm text-fg-3" onContextMenu={(e) => openMenu(e, null)}>
-              {filter ? "Nothing matches the filter in this folder" : "Empty folder"}
+              {filter || isActive(dates) ? "Nothing matches the filter in this folder" : "Empty folder"}
             </div>
           ) : (
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto" onContextMenu={(e) => openMenu(e, null)}>
@@ -457,7 +461,9 @@ export default function ServerView({
             <div className="flex h-10 shrink-0 items-center gap-3 border-t border-line px-4 text-xs text-fg-3 tabular-nums">
               <span className="min-w-0 truncate">
                 {count(state.data.folders.length, "folder")} · {count(state.data.files.length, "file")}
-                {filter && ` · ${count(rows.length, "match", "matches")}`}
+                {isActive(dates)
+                  ? ` · ${describe(dates)}: ${count(files.length, "file")}`
+                  : filter && ` · ${count(rows.length, "match", "matches")}`}
                 {checked.size > 0 && ` · ${checked.size.toLocaleString("en-US")} selected`}
               </span>
               <span className="ml-auto truncate font-mono">

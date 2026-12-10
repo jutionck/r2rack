@@ -43,6 +43,8 @@ import UploadLinkDialog from "../components/UploadLinkDialog";
 import ServerForm from "../components/ServerForm";
 import ServerView from "../components/ServerView";
 import SortHeader from "../components/SortHeader";
+import DateFilter from "../components/DateFilter";
+import { describe, inRange, isActive, type DateRange } from "../lib/dateFilter";
 import { sortRows, useSort } from "../lib/sort";
 import { AccountDot, Button, EmptyState, IconButton, Notice, Spinner, cx } from "../components/ui";
 import {
@@ -539,6 +541,7 @@ function ObjectView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [dates, setDates] = useState<DateRange | null>(null);
   /** Search below this folder; while set, the list shows its matches instead of the folder. */
   const [search, setSearch] = useState<{ query: string; result: SearchResult } | null>(null);
   const [searching, setSearching] = useState(false);
@@ -623,16 +626,17 @@ function ObjectView({
   const { sort, toggle: toggleSort } = useSort();
   const rows = useMemo<Row[]>(() => {
     const file = (o: Omit<Extract<Row, { type: "object" }>, "type">): Row => ({ type: "object", ...o });
-    if (search) return sortRows([], search.result.matches.map(file), sort);
+    const when = (o: { lastModified: number | null }) => inRange(o.lastModified, dates);
+    if (search) return sortRows([], search.result.matches.filter(when).map(file), sort);
     if (state.status !== "ok") return [];
     const q = filter.trim().toLowerCase();
     const match = (n: string) => !q || n.toLowerCase().includes(q);
     return sortRows(
       state.data.folders.filter((f) => match(f.name)).map((f): Row => ({ type: "folder", name: f.name, prefix: f.prefix })),
-      state.data.objects.filter((o) => match(o.name)).map(file),
+      state.data.objects.filter((o) => match(o.name) && when(o)).map(file),
       sort,
     );
-  }, [state, filter, search, sort]);
+  }, [state, filter, search, sort, dates]);
 
   const rowId = (r: Row) => (r.type === "folder" ? r.prefix : r.key);
   function toggleCheck(id: string) {
@@ -1174,6 +1178,7 @@ function ObjectView({
                 className="h-7 w-full rounded-md border border-line-strong bg-surface pr-2 pl-8 text-sm outline-none select-text placeholder:text-fg-3 focus:border-brand-ink focus:ring-3 focus:ring-brand/20 @2xl:w-28 @3xl:w-36 @5xl:w-44"
               />
             </label>
+            <DateFilter value={dates} onChange={setDates} />
             {checked.size > 0 && (
               <ActionMenu
                 label="Actions"
@@ -1482,7 +1487,7 @@ function ObjectView({
             >
               {search
                 ? "Nothing found below this folder"
-                : filter
+                : filter || isActive(dates)
                   ? "Nothing matches the filter in this folder"
                   : "Empty folder. Drop files here or use Upload"}
             </div>
@@ -1552,7 +1557,9 @@ function ObjectView({
                 {search
                   ? count(search.result.matchCount, "match", "matches")
                   : `${count(state.data.folders.length, "folder")} · ${count(state.data.objects.length, "file")}`}
-                {filter && !search && ` · ${count(rows.length, "match", "matches")}`}
+                {isActive(dates)
+                  ? ` · ${describe(dates)}: ${count(rows.filter((r) => r.type === "object").length, "file")}`
+                  : filter && !search && ` · ${count(rows.length, "match", "matches")}`}
                 {checked.size > 0 && ` · ${checked.size.toLocaleString("en-US")} selected`}
                 {state.data.nextToken && !search && " · more available"}
               </span>
