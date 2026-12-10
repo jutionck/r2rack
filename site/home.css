@@ -46,6 +46,7 @@ nav.glass.floating .links a:hover, nav.glass.floating .links a[aria-current] { c
 nav.glass.open { background: #000; }
 nav.glass.open .links a:not(.menu-dl) { color: var(--ink); }
 nav.glass.open .wide { max-width: 1240px; height: 52px; padding: 0 24px; transform: none; border-radius: 0; background-color: transparent; background-image: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 600px) { nav.glass .logo { font-size: 0; gap: 0; } nav.glass .logo svg { width: 28px; height: 28px; } }
 @media (max-width: 600px) { nav.glass.floating .wide { max-width: calc(100% - 24px); padding: 0 8px 0 20px; border-radius: 24px; } nav.glass.floating .menu-btn { margin-right: 0; } }
 @media (prefers-reduced-motion: reduce) { nav.glass, nav.glass .wide { transition: none; } }
 .links { display: flex; gap: 24px; margin-left: auto; font-size: 13px; }
