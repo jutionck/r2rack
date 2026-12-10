@@ -19,9 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: scripts/stats-snapshot.mjs
-          sparse-checkout-cone-mode: false
       - name: Check out the stats branch
         run: |
           if git ls-remote --exit-code --heads origin stats >/dev/null; then
