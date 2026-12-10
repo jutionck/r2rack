@@ -4,9 +4,27 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["site/**", ".github/workflows/pages.yml"]
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "scripts/**"
+      - "**.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/homebrew.yml"
+      - ".github/workflows/stats.yml"
   pull_request:
-    paths-ignore: ["site/**", ".github/workflows/pages.yml"]
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "scripts/**"
+      - "**.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/homebrew.yml"
+      - ".github/workflows/stats.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
