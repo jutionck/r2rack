@@ -66,7 +66,8 @@ src/ (React)
 - **Done (v0.6.0).** Bucket settings: CORS rules (origins, methods, headers, max age, a preset for browser uploads) and lifecycle rules (folder, on/off, delete after N days, cancel unfinished uploads after N days). Rules with parts r2rack can't edit are kept unchanged.
 - **Done (v0.6.0).** Upload links: a presigned PUT for one file name (1 hour, 1 day or 7 days) wrapped in `r2rack.jutionck.com/upload.html#<signed url>`. The static page uploads from the recipient's browser (up to 5 GB, one PUT); the bucket needs a CORS rule allowing PUT from that origin, which r2rack adds on request next to the existing rules.
 - **Done (v0.7 work).** Edit metadata: Content-Type, Cache-Control, Content-Disposition, Content-Encoding, Content-Language and custom `x-amz-meta-*` values, for one file (current values shown) or many files and folders (only filled-in fields change, plus remove options). Each file gets a HEAD, then a CopyObject onto itself with the new headers (If-Match on the version read); files already matching are skipped; above 5 GiB the copy goes in parts. Runs as a saved transfer job. Copies (large server-side and between accounts) now carry all these headers, not only Content-Type.
-- Next ideas: a large preview with arrow-key navigation, package managers (Homebrew, winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
+- **Done (v0.7 work).** Homebrew tap `jutionck/homebrew-tap` with an r2rack cask, updated by a workflow when a release is published.
+- Next ideas: a large preview with arrow-key navigation, more package managers (winget, Scoop, AUR). Small items are tracked as `good first issue` on GitHub.
 
 ## Verification
 - **Integration tests in Rust** against a local **MinIO** (S3-compatible, Docker) for list, download (folder/ZIP), multipart upload, copy and cross-"account" transfer (two MinIO credentials or instances).

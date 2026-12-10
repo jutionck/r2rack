@@ -66,6 +66,16 @@ The builds are not code-signed yet, so macOS and Windows show a warning the firs
 
 ### macOS
 
+With [Homebrew](https://brew.sh):
+
+```sh
+brew tap jutionck/tap
+brew trust jutionck/tap
+brew install --cask jutionck/tap/r2rack
+```
+
+Then allow the first launch (step 2 below). Or install by hand:
+
 1. Open the `.dmg` and drag r2rack to the Applications folder.
 2. Open r2rack. If macOS says the app is damaged or can't be opened, run this once in Terminal:
 
