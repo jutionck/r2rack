@@ -110,6 +110,18 @@ h3 { font-size: 24px; line-height: 1.15; letter-spacing: -.01em; font-weight: 60
 .tile h3 { margin-top: auto; }
 .tile p { font-size: 17px; color: var(--ink-2); margin: 8px 0 0; }
 @media (max-width: 900px) { .tile, .tile.half { grid-column: span 3; } .tile:last-child { grid-column: span 6; } }
+/* Back to top: a quiet round button, bottom right, after the first screen. */
+.to-top { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; padding: 0; cursor: pointer;
+  background: rgb(29 29 31 / .72); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12), 0 4px 16px rgb(0 0 0 / .18);
+  -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
+  opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .25s ease, transform .25s ease, background-color .15s; }
+.to-top.on { opacity: 1; transform: none; pointer-events: auto; }
+.to-top:hover { background: rgb(52 52 55 / .85); }
+.to-top:focus-visible { outline: 2px solid var(--brand-glow); outline-offset: 3px; }
+body:has(nav.open) .to-top { display: none; }
+@media (prefers-reduced-motion: reduce) { .to-top { transition: none; transform: none; } }
+@media (max-width: 600px) { .to-top { right: 16px; bottom: 16px; } }
+
 @media (max-width: 600px) { .tile, .tile.half { grid-column: span 6; min-height: 0; } }
 
 /* AI assistants */

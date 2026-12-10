@@ -266,6 +266,10 @@
     </div>
   </footer>
 
+  <button class="to-top" type="button" aria-label="Back to top" title="Back to top" hidden>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+  </button>
+
   <script>
     // Reveal sections as they scroll in, and light up the statement sentence by sentence.
     (() => {
@@ -285,6 +289,21 @@
       };
       addEventListener("scroll", light, { passive: true });
       light();
+    })();
+  </script>
+  <script>
+    // Back to top: shows once the visitor is past the first screen.
+    (() => {
+      const btn = document.querySelector(".to-top");
+      btn.hidden = false;
+      const show = () => btn.classList.toggle("on", scrollY > innerHeight * 1.2);
+      addEventListener("scroll", show, { passive: true });
+      show();
+      btn.addEventListener("click", () => {
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+        document.querySelector("nav a")?.focus({ preventScroll: true });
+      });
     })();
   </script>
   <script>
