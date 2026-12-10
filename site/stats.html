@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>r2rack · Download stats</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="home.css">
+  <style>
+    .stats-hero { padding: 96px 0 112px; }
+    .stats-hero h1 { font-size: clamp(40px, 6.4vw, 72px); }
+    .stats-hero .figures { margin-top: 64px; }
+    .figures b { font-variant-numeric: tabular-nums; }
+    .figures small { display: block; margin-top: 2px; font-size: 13px; color: var(--fg-3); }
+    .panel { background: #fff; border-radius: 20px; padding: 28px; box-shadow: 0 0 0 1px var(--line); }
+    .panel + .panel { margin-top: 24px; }
+    .panel h2 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+    .panel .sub { margin: 4px 0 0; font-size: 14px; color: var(--fg-2); }
+    .chart { position: relative; margin-top: 24px; }
+    .chart svg { display: block; width: 100%; height: 240px; overflow: visible; }
+    .chart .grid line { stroke: rgb(0 0 0 / .08); }
+    .chart text { font-size: 11px; fill: var(--fg-3); font-variant-numeric: tabular-nums; }
+    .chart .bar { fill: var(--brand); }
+    .chart .hit { fill: transparent; cursor: default; }
+    .chart .hit:hover + .bar, .chart .bar.on { fill: var(--brand-ink); }
+    .tip { position: absolute; pointer-events: none; background: var(--text); color: #fff; font-size: 13px; line-height: 1.4; padding: 8px 10px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -100%); opacity: 0; transition: opacity .1s; }
+    .tip.on { opacity: 1; }
+    .tip span { color: #a1a1a6; }
+    .empty { margin-top: 24px; padding: 40px 16px; border-radius: 12px; background: var(--paper); text-align: center; font-size: 15px; color: var(--fg-2); }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+    .two .panel + .panel { margin-top: 0; }
+    .rank { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 14px; }
+    .rank .row { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+    .rank .row b { font-weight: 500; font-variant-numeric: tabular-nums; }
+    .rank .track { margin-top: 6px; height: 6px; border-radius: 3px; background: rgb(0 0 0 / .06); }
+    .rank .fill { height: 6px; border-radius: 3px; background: var(--brand); min-width: 2px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
+    th { text-align: left; font-weight: 500; color: var(--fg-2); font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    td { padding: 10px 0; border-bottom: 1px solid var(--line); }
+    th + th, td + td { text-align: right; padding-left: 12px; }
+    tr:last-child td { border-bottom: 0; }
+    details { margin-top: 16px; font-size: 14px; }
+    summary { cursor: pointer; color: var(--accent); }
+    .notes { margin-top: 32px; font-size: 14px; color: var(--fg-2); max-width: 720px; }
+    .notes p { margin: 0 0 8px; }
+    .err { color: #b42318; }
+    @media (max-width: 760px) {
+      .two { grid-template-columns: 1fr; }
+      .panel { padding: 20px; }
+      .stats-hero .figures { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Unlisted: not linked from the site and kept out of search engines. -->
+  <nav>
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="dark stats-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Download stats</p>
+        <h1>Who got r2rack</h1>
+        <p class="lead" id="lead">Release downloads counted by GitHub.</p>
+        <div class="figures" id="figures">
+          <div><b id="f-total">–</b><span>Installer downloads</span></div>
+          <div><b id="f-week">–</b><span id="f-week-label">New in the last 7 days</span></div>
+          <div><b id="f-checks">–</b><span>Update checks</span></div>
+          <div><b id="f-updates">–</b><span>macOS updates</span></div>
+        </div>
+      </div>
+    </header>
+
+    <section class="light" style="padding-top: 64px">
+      <div class="wrap">
+        <div class="panel">
+          <h2>New installer downloads per day</h2>
+          <p class="sub" id="chart-sub">From the daily snapshot, all versions and systems</p>
+          <div id="chart"></div>
+        </div>
+
+        <div class="two">
+          <div class="panel">
+            <h2>By system</h2>
+            <p class="sub">Installer downloads, all versions</p>
+            <ul class="rank" id="systems"></ul>
+          </div>
+          <div class="panel">
+            <h2>By version</h2>
+            <p class="sub">Installers, macOS updates and update checks</p>
+            <table>
+              <thead><tr><th>Version</th><th>Installers</th><th>Updates</th><th>Checks</th></tr></thead>
+              <tbody id="versions"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="notes">
+          <p>Numbers are GitHub's running totals for each release file. Bots and link checkers download files too, so small counts are rough.</p>
+          <p>Update checks count the app fetching <code>latest.json</code>, about once per launch, so they show use more than installs. On macOS an update downloads its own <code>.app.tar.gz</code>; on Windows and Linux (AppImage) an update downloads the installer, so those also count as installer downloads.</p>
+          <p id="updated"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wide">
+      <span>r2rack is MIT licensed.</span>
+      <a href="./">r2rack.jutionck.com</a>
+    </div>
+  </footer>
+
+  <script>
+    const REPO = "jutionck/r2rack";
+    const HISTORY = `https://raw.githubusercontent.com/${REPO}/stats/history.json`;
+    const KINDS = [
+      ["macArm", "macOS (Apple silicon)", "_aarch64.dmg"],
+      ["macIntel", "macOS (Intel)", "_x64.dmg"],
+      ["winExe", "Windows (.exe)", "-setup.exe"],
+      ["winMsi", "Windows (.msi)", ".msi"],
+      ["deb", "Linux (.deb)", ".deb"],
+      ["rpm", "Linux (.rpm)", ".rpm"],
+      ["appImage", "Linux (AppImage)", ".AppImage"],
+    ];
+    const num = (n) => n.toLocaleString("en-US");
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const day = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+    // Same classification as scripts/stats-snapshot.mjs.
+    function snapshot(releases) {
+      const e = { installers: Object.fromEntries(KINDS.map(([k]) => [k, 0])), macUpdates: 0, checks: 0, versions: {} };
+      for (const rel of releases.filter((r) => !r.draft)) {
+        const v = { installers: 0, macUpdates: 0, checks: 0 };
+        for (const a of rel.assets) {
+          const kind = KINDS.find(([, , end]) => a.name.endsWith(end));
+          if (kind) { e.installers[kind[0]] += a.download_count; v.installers += a.download_count; }
+          else if (a.name.endsWith(".app.tar.gz")) v.macUpdates += a.download_count;
+          else if (a.name === "latest.json") v.checks += a.download_count;
+        }
+        e.macUpdates += v.macUpdates;
+        e.checks += v.checks;
+        e.versions[rel.tag_name] = v;
+      }
+      return e;
+    }
+
+    function figures(now, days) {
+      $("f-total").textContent = num(sum(now.installers));
+      $("f-checks").textContent = num(now.checks);
+      $("f-updates").textContent = num(now.macUpdates);
+      const cutoff = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      const base = [...days].reverse().find((d) => d.date <= cutoff) || days[0];
+      if (!base) { $("f-week").textContent = "–"; $("f-week-label").textContent = "New in the last 7 days (needs history)"; return; }
+      $("f-week").textContent = num(Math.max(0, sum(now.installers) - sum(base.installers)));
+      if (base.date > cutoff) $("f-week-label").textContent = `New since ${day(base.date)}`;
+    }
+
+    function systems(now) {
+      const rows = KINDS.map(([k, label]) => [label, now.installers[k]]).sort((a, b) => b[1] - a[1]);
+      const max = Math.max(1, ...rows.map((r) => r[1]));
+      $("systems").innerHTML = rows.map(([label, n]) =>
+        `<li><div class="row"><span>${label}</span><b>${num(n)}</b></div><div class="track"><div class="fill" style="width:${(n / max) * 100}%"></div></div></li>`).join("");
+    }
+
+    function versions(now) {
+      $("versions").innerHTML = Object.entries(now.versions).map(([tag, v]) =>
+        `<tr><td>${esc(tag)}</td><td>${num(v.installers)}</td><td>${num(v.macUpdates)}</td><td>${num(v.checks)}</td></tr>`).join("");
+    }
+
+    function chart(days) {
+      const box = $("chart");
+      const points = days.slice(1).map((d, i) => ({ date: d.date, n: Math.max(0, sum(d.installers) - sum(days[i].installers)) }));
+      if (!points.length) {
+        box.innerHTML = `<div class="empty">The chart starts once there are two daily snapshots${days.length ? ` (first one: ${day(days[0].date)})` : ""}.</div>`;
+        return;
+      }
+      const recent = points.slice(-60);
+      const W = Math.max(280, box.clientWidth), H = 240, top = 12, bottom = 28, left = 36;
+      const max = Math.max(4, ...recent.map((p) => p.n));
+      const step = Math.pow(10, Math.floor(Math.log10(max)));
+      const tick = [1, 2, 5, 10].map((m) => m * step).find((t) => max / t <= 4);
+      const yMax = Math.ceil(max / tick) * tick;
+      const y = (v) => top + (H - top - bottom) * (1 - v / yMax);
+      const slot = (W - left) / recent.length;
+      const bw = Math.max(2, Math.min(24, slot * 0.6));
+      let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="New installer downloads per day"><g class="grid">`;
+      for (let v = 0; v <= yMax; v += tick) svg += `<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`;
+      svg += `</g>`;
+      const every = Math.ceil(recent.length / Math.max(2, Math.floor((W - left) / 64)));
+      recent.forEach((p, i) => {
+        const cx = left + slot * i + slot / 2;
+        const h = Math.max(0, y(0) - y(p.n));
+        const r = Math.min(4, bw / 2, h);
+        // Rounded top, square base on the axis.
+        const x0 = cx - bw / 2, x1 = cx + bw / 2, yt = y(0) - h, yb = y(0);
+        const path = h ? `M${x0},${yb}V${yt + r}Q${x0},${yt} ${x0 + r},${yt}H${x1 - r}Q${x1},${yt} ${x1},${yt + r}V${yb}Z` : "";
+        svg += `<rect class="hit" data-i="${i}" x="${left + slot * i}" y="${top}" width="${slot}" height="${H - top - bottom}"/>`;
+        svg += `<path class="bar" d="${path}"/>`;
+        if (i % every === 0 || (i === recent.length - 1 && i % every > every * 0.6)) svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${day(p.date)}</text>`;
+      });
+      svg += `</svg>`;
+      box.innerHTML = `<div class="chart">${svg}<div class="tip" id="tip"></div></div>
+        <details><summary>Show as a table</summary><table><thead><tr><th>Day</th><th>New installer downloads</th></tr></thead><tbody>
+        ${recent.map((p) => `<tr><td>${day(p.date)}</td><td>${num(p.n)}</td></tr>`).join("")}</tbody></table></details>`;
+      const tip = $("tip"), wrap = box.querySelector(".chart"), svgEl = wrap.querySelector("svg");
+      svgEl.addEventListener("mousemove", (ev) => {
+        const hit = ev.target.closest(".hit");
+        wrap.querySelectorAll(".bar.on").forEach((b) => b.classList.remove("on"));
+        if (!hit) { tip.classList.remove("on"); return; }
+        const p = recent[+hit.dataset.i];
+        hit.nextElementSibling.classList.add("on");
+        const rect = hit.getBoundingClientRect(), outer = wrap.getBoundingClientRect();
+        tip.innerHTML = `<span>${day(p.date)}</span><br>${num(p.n)} new`;
+        tip.style.left = `${Math.min(Math.max(rect.left - outer.left + rect.width / 2, 48), outer.width - 48)}px`;
+        tip.style.top = `${y(p.n) - 8}px`;
+        tip.classList.add("on");
+      });
+      svgEl.addEventListener("mouseleave", () => { tip.classList.remove("on"); wrap.querySelectorAll(".bar.on").forEach((b) => b.classList.remove("on")); });
+    }
+
+    (async () => {
+      const [rel, hist] = await Promise.allSettled([
+        fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`).then((r) => r.ok ? r.json() : Promise.reject(r.status)),
+        fetch(HISTORY, { cache: "no-store" }).then((r) => r.ok ? r.json() : { days: [] }),
+      ]);
+      const days = hist.status === "fulfilled" ? hist.value.days || [] : [];
+      // Live totals from GitHub; if the API is rate limited, fall back to the last snapshot.
+      const now = rel.status === "fulfilled" ? snapshot(rel.value) : days[days.length - 1];
+      if (!now) { $("lead").innerHTML = `<span class="err">Couldn't load the numbers from GitHub. Try again in a minute.</span>`; chart(days); return; }
+      if (rel.status !== "fulfilled") $("lead").textContent = `GitHub's API is busy, so these are the numbers from ${day(now.date)}.`;
+      figures(now, days);
+      systems(now);
+      versions(now);
+      chart(days);
+      let w = innerWidth;
+      addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; chart(days); } });
+      if (hist.status === "fulfilled" && hist.value.updatedAt) {
+        $("updated").textContent = `Last snapshot: ${new Date(hist.value.updatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}. Snapshots run once a day.`;
+      }
+    })();
+  </script>
+</body>
+</html>
