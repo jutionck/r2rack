@@ -83,6 +83,7 @@ Open-source Tauri v2 desktop app (React + TS + Tailwind v4 frontend, Rust backen
 | v0.7.0 | 2026-12-10 | Edit metadata, full-window preview, Homebrew (the first release the homebrew workflow updated the cask for) |
 | v0.8.0 | 2026-12-10 | Servers over SSH, sort and date filter, keyboard browsing |
 | v0.9.0 | 2026-12-11 | Copy and move from a server into R2, server as a Migrate source |
+| v0.9.1 | 2026-12-11 | Dialogs drawn over the whole window, one content width for every page, same-length transfer progress bars |
 
 Next: more package managers (winget, Scoop).
 

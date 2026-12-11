@@ -117,6 +117,7 @@ All eight are done.
 | v0.7.0 | 2026-12-10 | Edit metadata, full-window preview, Homebrew tap updated by a workflow on release |
 | v0.8.0 | 2026-12-10 | Servers over SSH (browse, preview, download), sorting, the date filter, keyboard browsing |
 | v0.9.0 | 2026-12-11 | Copy and move from a server into R2, and a server as a Migrate source (see below) |
+| v0.9.1 | 2026-12-11 | Dialogs open over the whole window (they could slide under the sidebar), one content width for every page, same-length progress bars in Transfers and Migrate |
 
 ### Next
 
