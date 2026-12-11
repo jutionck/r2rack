@@ -1,5 +1,6 @@
-// Renders docs/MCP.md into site/mcp.html, so the guide lives in one place.
-// Run after editing the guide: `pnpm site:mcp`.
+// Renders the website's docs pages from Markdown in docs/, so each guide lives in one place:
+// docs/GUIDE.md → site/docs.html, docs/MCP.md → site/mcp.html.
+// Run after editing a guide: `pnpm site:docs`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +8,35 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const root = new URL("../", import.meta.url);
-let md = readFileSync(new URL("docs/MCP.md", root), "utf8");
+
+// Every docs page, in the order of the switcher above the contents list.
+const pages = [
+  {
+    src: "docs/GUIDE.md",
+    out: "docs",
+    label: "Get started",
+    eyebrow: "Docs · Get started",
+    title: "r2rack · Get started",
+    description: "Install r2rack, create an R2 API token and add your Cloudflare R2 accounts. Optional usage analytics and SSH servers.",
+    ogTitle: "Get started with r2rack",
+    ogDescription: "Install the app, pick the right R2 API token and add your accounts in a few minutes.",
+    nav: "docs",
+  },
+  {
+    src: "docs/MCP.md",
+    out: "mcp",
+    label: "AI assistants (MCP)",
+    eyebrow: "Docs · MCP",
+    title: "r2rack · MCP guide for AI assistants",
+    description: "Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.",
+    ogTitle: "r2rack for AI assistants (MCP)",
+    ogDescription: "Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.",
+    nav: "mcp",
+  },
+];
+
+for (const p of pages) {
+let md = readFileSync(new URL(p.src, root), "utf8");
 
 // The page has its own title block, and doesn't need to link to itself.
 const title = md.match(/^# (.+)$/m)[1];
@@ -28,7 +57,9 @@ const toc = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
 const repo = "https://github.com/jutionck/r2rack/blob/main/";
 const components = {
   h2: ({ children }) => h("h2", { id: slug(text(children)) }, children),
-  a: ({ href, children }) => h("a", { href: /^[a-z]+:/.test(href) || href.startsWith("#") ? href : repo + href }, children),
+  // GitHub keeps a heading's number in its anchor (#1-install), the site drops it (#install).
+  a: ({ href, children }) =>
+    h("a", { href: href.startsWith("#") ? "#" + href.slice(1).replace(/^\d+-/, "") : /^[a-z]+:/.test(href) ? href : repo + href }, children),
 };
 const render = (src) => renderToStaticMarkup(h(Markdown, { remarkPlugins: [remarkGfm], components }, src));
 
@@ -37,26 +68,27 @@ const page = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>r2rack · MCP guide for AI assistants</title>
-  <meta name="description" content="Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.">
-  <meta property="og:title" content="r2rack for AI assistants (MCP)">
-  <meta property="og:description" content="Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.">
-  <meta property="og:url" content="https://r2rack.jutionck.com/mcp">
+  <title>${p.title}</title>
+  <meta name="description" content="${p.description}">
+  <meta property="og:title" content="${p.ogTitle}">
+  <meta property="og:description" content="${p.ogDescription}">
+  <meta property="og:url" content="https://r2rack.jutionck.com/${p.out}">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://r2rack.jutionck.com/mcp">
+  <link rel="canonical" href="https://r2rack.jutionck.com/${p.out}">
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
-  <!-- Generated from docs/MCP.md by scripts/site-mcp.mjs. Edit the Markdown, then run pnpm site:mcp. -->
+  <!-- Generated from ${p.src} by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
   <nav class="glass">
     <div class="wide">
       <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
       <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
-        <a href="mcp" aria-current="page">AI assistants</a>
+        <a href="mcp"${p.nav === "mcp" ? ' aria-current="page"' : ""}>AI assistants</a>
         <a href="./#private">Privacy</a>
+        <a href="docs"${p.nav === "docs" ? ' aria-current="page"' : ""}>Docs</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
         <a class="pill menu-dl" href="./#download">Download</a>
       </div>
@@ -68,7 +100,7 @@ const page = `<!doctype html>
   <main>
     <header class="dark doc-hero">
       <div class="wrap center">
-        <p class="eyebrow accent">Guide · MCP</p>
+        <p class="eyebrow accent">${p.eyebrow}</p>
         <h1>${title}</h1>
         ${render(intro).replace("<p>", '<p class="lead">')}
       </div>
@@ -77,8 +109,14 @@ const page = `<!doctype html>
     <div class="light">
       <div class="wide doc">
         <aside class="toc">
-          <p>On this page</p>
-${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}</a>`).join("\n")}
+          <div class="pages" role="navigation" aria-label="Docs">
+            <p>Docs</p>
+${pages.map((q) => `            <a href="${q.out}"${q === p ? ' aria-current="page"' : ""}>${q.label}</a>`).join("\n")}
+          </div>
+          <div class="contents">
+            <p>On this page</p>
+${toc.map((t) => `            <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}</a>`).join("\n")}
+          </div>
         </aside>
         <article class="prose">
           ${render(body)}
@@ -90,7 +128,7 @@ ${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}<
   <footer>
     <div class="wide">
       <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
-      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/MCP.md">Edit this page on GitHub</a></span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/${p.src}">Edit this page on GitHub</a></span>
     </div>
   </footer>
 
@@ -140,7 +178,7 @@ ${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}<
 
     // Mark the section being read in the contents list.
     (() => {
-      const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
+      const links = new Map([...document.querySelectorAll(".toc .contents a")].map((a) => [a.hash.slice(1), a]));
       const seen = new IntersectionObserver((entries) => {
         for (const e of entries) if (e.isIntersecting) {
           links.forEach((a) => a.classList.remove("on"));
@@ -169,5 +207,6 @@ ${toc.map((t) => `          <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")}<
 </body>
 </html>
 `;
-writeFileSync(new URL("site/mcp.html", root), page);
-console.log("wrote site/mcp.html");
+writeFileSync(new URL(`site/${p.out}.html`, root), page);
+console.log(`wrote site/${p.out}.html`);
+}

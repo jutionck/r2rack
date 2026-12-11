@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
-    "site:mcp": "node scripts/site-mcp.mjs"
+    "site:docs": "node scripts/site-docs.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.32",

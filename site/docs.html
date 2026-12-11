@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>r2rack · Get started</title>
+  <meta name="description" content="Install r2rack, create an R2 API token and add your Cloudflare R2 accounts. Optional usage analytics and SSH servers.">
+  <meta property="og:title" content="Get started with r2rack">
+  <meta property="og:description" content="Install the app, pick the right R2 API token and add your accounts in a few minutes.">
+  <meta property="og:url" content="https://r2rack.jutionck.com/docs">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://r2rack.jutionck.com/docs">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <!-- Generated from docs/GUIDE.md by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
+  <nav class="glass">
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
+      <div class="links" id="site-links">
+        <a href="./#features">Features</a>
+        <a href="./#migrate">Migrate</a>
+        <a href="mcp">AI assistants</a>
+        <a href="./#private">Privacy</a>
+        <a href="docs" aria-current="page">Docs</a>
+        <a href="https://github.com/jutionck/r2rack">GitHub</a>
+        <a class="pill menu-dl" href="./#download">Download</a>
+      </div>
+      <a class="pill sm" href="./#download">Download</a>
+      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-links"><i></i></button>
+    </div>
+  </nav>
+
+  <main>
+    <header class="dark doc-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Docs · Get started</p>
+        <h1>Get started with r2rack</h1>
+        <p class="lead">Install the app, add your first R2 account and pick the right API token. It takes about five minutes, and you don&#x27;t need to log in to the Cloudflare dashboard again afterwards.</p>
+      </div>
+    </header>
+
+    <div class="light">
+      <div class="wide doc">
+        <aside class="toc">
+          <div class="pages" role="navigation" aria-label="Docs">
+            <p>Docs</p>
+            <a href="docs" aria-current="page">Get started</a>
+            <a href="mcp">AI assistants (MCP)</a>
+          </div>
+          <div class="contents">
+            <p>On this page</p>
+            <a href="#install">Install</a>
+            <a href="#create-an-r2-api-token">Create an R2 API token</a>
+            <a href="#add-the-account">Add the account</a>
+            <a href="#see-usage-optional">See usage (optional)</a>
+            <a href="#add-a-server-optional">Add a server (optional)</a>
+            <a href="#what-things-cost">What things cost</a>
+            <a href="#troubleshooting">Troubleshooting</a>
+            <a href="#next-steps">Next steps</a>
+          </div>
+        </aside>
+        <article class="prose">
+          <h2 id="install">1. Install</h2>
+<p>Download the installer for your system from the <a href="https://github.com/jutionck/r2rack/releases/latest">Releases page</a>.</p>
+<table><thead><tr><th>System</th><th>File</th></tr></thead><tbody><tr><td>macOS, Apple Silicon (M1 and later)</td><td><code>r2rack_&lt;version&gt;_aarch64.dmg</code></td></tr><tr><td>macOS, Intel</td><td><code>r2rack_&lt;version&gt;_x64.dmg</code></td></tr><tr><td>Windows 10 and 11 (64-bit)</td><td><code>r2rack_&lt;version&gt;_x64-setup.exe</code> or the <code>.msi</code></td></tr><tr><td>Linux, Debian and Ubuntu</td><td><code>r2rack_&lt;version&gt;_amd64.deb</code></td></tr><tr><td>Linux, Fedora and openSUSE</td><td><code>r2rack-&lt;version&gt;-1.x86_64.rpm</code></td></tr><tr><td>Linux, other distributions</td><td><code>r2rack_&lt;version&gt;_amd64.AppImage</code></td></tr></tbody></table>
+<p>The installers are not code-signed, so macOS and Windows warn the first time you open r2rack. The steps below get past that once.</p>
+<h3>macOS</h3>
+<p>With <a href="https://brew.sh">Homebrew</a>:</p>
+<pre><code class="language-sh">brew trust jutionck/tap
+brew install --cask jutionck/tap/r2rack
+</code></pre>
+<p>Or open the <code>.dmg</code> and drag r2rack to the Applications folder.</p>
+<p>If macOS says the app is damaged or can&#x27;t be opened, run this once in Terminal:</p>
+<pre><code class="language-sh">xattr -dr com.apple.quarantine /Applications/r2rack.app
+</code></pre>
+<p>You can also go to <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</p>
+<p>The first time r2rack reads a saved account, macOS asks for keychain access. Choose <strong>Always Allow</strong>, or it asks again on every launch.</p>
+<h3>Windows</h3>
+<p>Run the <code>.exe</code> installer (or the <code>.msi</code>). If SmartScreen shows &quot;Windows protected your PC&quot;, click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+<p>The installer downloads Microsoft Edge WebView2 if it&#x27;s missing. Windows 11 and up-to-date Windows 10 already have it.</p>
+<h3>Linux</h3>
+<pre><code class="language-sh"># Debian, Ubuntu
+sudo apt install ./r2rack_&lt;version&gt;_amd64.deb
+
+# Fedora, openSUSE
+sudo dnf install ./r2rack-&lt;version&gt;-1.x86_64.rpm
+
+# Other distributions
+chmod +x r2rack_&lt;version&gt;_amd64.AppImage
+./r2rack_&lt;version&gt;_amd64.AppImage
+</code></pre>
+<p>r2rack keeps secrets in a keyring through the Secret Service API, such as GNOME Keyring or KWallet. Most desktops start one for you. The AppImage also needs FUSE 2 (<code>libfuse2</code>, or <code>libfuse2t64</code> on Ubuntu 24.04).</p>
+<h3>Updates</h3>
+<p>r2rack checks for a new version a few seconds after it starts. When one is out, a strip at the top offers <strong>Install and restart</strong>. You can also check on the <strong>About</strong> page. Updates are signed, and r2rack refuses one whose signature doesn&#x27;t match.</p>
+<h2 id="create-an-r2-api-token">2. Create an R2 API token</h2>
+<p>r2rack talks to R2 with an R2 API token, the same kind any S3 tool uses. In the Cloudflare dashboard, go to <strong>R2 → Manage R2 API Tokens → Create API token</strong>, and choose the permission for what you want to do:</p>
+<table><thead><tr><th>What you want to do</th><th>Permission</th></tr></thead><tbody><tr><td>Browse and download</td><td><strong>Admin Read</strong></td></tr><tr><td>Everything, including uploads, new buckets and bucket settings</td><td><strong>Admin Read &amp; Write</strong></td></tr><tr><td>Work in some buckets only</td><td><strong>Object Read</strong> or <strong>Object Read &amp; Write</strong>, applied to those buckets</td></tr></tbody></table>
+<p>After you create it, Cloudflare shows the <strong>Access Key ID</strong> and the <strong>Secret Access Key</strong> once. Keep the page open until you&#x27;ve added the account in r2rack.</p>
+<ul>
+<li>Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so it needs write access there too.</li>
+<li>Rename, delete and editing metadata need write access.</li>
+<li>A token limited to some buckets can&#x27;t list buckets. Enter their names when you add the account (next step).</li>
+</ul>
+<h2 id="add-the-account">3. Add the account</h2>
+<p>In r2rack, open <strong>Accounts</strong> and click <strong>Add account</strong>:</p>
+<table><thead><tr><th>Field</th><th>What to enter</th></tr></thead><tbody><tr><td>Name</td><td>Anything that tells your accounts apart, such as &quot;Personal&quot; or &quot;Client: Northwind&quot;</td></tr><tr><td>Account ID</td><td>32 characters, shown in the Cloudflare dashboard on the R2 overview page, top right</td></tr><tr><td>Access Key ID and Secret Access Key</td><td>From the token you just created</td></tr><tr><td>Buckets (optional)</td><td>Only for a token limited to some buckets: their names, separated by commas</td></tr></tbody></table>
+<p>Click <strong>Test connection</strong>, then <strong>Save</strong>. The account shows up on the Dashboard and in the Browser. Repeat for every account you manage; each one keeps its own token.</p>
+<p>The Secret Access Key goes to your system&#x27;s keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). It is never written to a file or a database.</p>
+<h2 id="see-usage-optional">4. See usage (optional)</h2>
+<p>The Dashboard can show each account&#x27;s storage and operations against its own free tier. Cloudflare serves those numbers through its Analytics API, which R2 API tokens can&#x27;t read, so this needs a second token:</p>
+<ol>
+<li>In Cloudflare, go to <strong>My Profile → API Tokens → Create token</strong>.</li>
+<li>Choose <strong>Start from scratch → Start with an Account policy</strong> and pick that account.</li>
+<li>Add the permission <strong>Account Analytics → Read</strong>.</li>
+<li>Create the token and paste it into the account&#x27;s <strong>Analytics token</strong> field in r2rack.</li>
+</ol>
+<p>r2rack checks the token with one query before saving it, and keeps it in the keychain. Analytics queries are not R2 operations and cost nothing. The numbers refresh at most every 10 minutes, and storage comes from Cloudflare&#x27;s periodic samples, so it can lag behind recent uploads.</p>
+<h2 id="add-a-server-optional">5. Add a server (optional)</h2>
+<p>r2rack can also open a VPS, a NAS or any machine you reach over SSH, and copy or move its files into R2. Open <strong>Accounts</strong>, scroll to <strong>Servers</strong> and click <strong>Add server</strong>:</p>
+<ul>
+<li><strong>Host</strong>, <strong>Port</strong> and <strong>User name</strong> as you&#x27;d give them to <code>ssh</code>.</li>
+<li><strong>Log in with</strong>: a <strong>Key file</strong> (r2rack keeps only its path; the key stays where it is), your <strong>SSH agent</strong> (ssh-agent, 1Password, Secretive, or Pageant on Windows), or a <strong>Password</strong>. A password or key passphrase goes to the keychain.</li>
+<li><strong>Start folder (optional)</strong>: the folder the Browser opens first.</li>
+</ul>
+<p>Click <strong>Test connection</strong>. If the server is in your <code>~/.ssh/known_hosts</code>, r2rack uses that. Otherwise it shows the server&#x27;s fingerprint: compare it with the output of <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the server, then click <strong>Trust</strong>. If a trusted key ever changes, r2rack stops and asks again.</p>
+<h2 id="what-things-cost">What things cost</h2>
+<p>r2rack has no server and no subscription. Your only costs are R2&#x27;s own prices, on each account&#x27;s own bill and free tier:</p>
+<ul>
+<li>Listing a folder is a billed Class A operation, so r2rack never refreshes listings by itself. It reloads only when you click refresh.</li>
+<li>Uploads and copies are Class A operations, and downloads and previews are Class B.</li>
+<li>Deletes are free.</li>
+<li>A rename is a copy plus a delete inside R2: one Class A operation per file renamed.</li>
+<li>Editing metadata copies each changed file onto itself: one Class A operation per file. Files that already match are skipped.</li>
+<li>The Migrate page shows the estimated requests before anything is copied.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><strong>macOS says r2rack is damaged.</strong> It isn&#x27;t; it&#x27;s the warning for apps that aren&#x27;t code-signed. Run the <code>xattr</code> command from <a href="#install">Install</a>.</p>
+<p><strong>macOS asks for keychain access on every launch.</strong> Choose <strong>Always Allow</strong> instead of <strong>Allow</strong> the next time.</p>
+<p><strong>The connection test says access is denied.</strong> Check the Account ID and both keys. If the token is limited to some buckets, enter their names in <strong>Buckets (optional)</strong>.</p>
+<p><strong>Uploads fail but browsing works.</strong> The token is read-only. Create one with write access and edit the account.</p>
+<p><strong>Usage shows no numbers.</strong> The account needs an analytics token (see <a href="#see-usage-optional">See usage</a>).</p>
+<p><strong>On Linux, saving an account fails.</strong> No keyring is running. Install and start GNOME Keyring or KWallet, then try again.</p>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li>Let Claude, Codex, Cursor and other AI assistants read your accounts: the <a href="https://r2rack.jutionck.com/mcp">MCP guide</a>.</li>
+<li>Ask a question in <a href="https://github.com/jutionck/r2rack/discussions">Discussions</a>, or <a href="https://github.com/jutionck/r2rack/issues/new/choose">report a bug</a>.</li>
+</ul>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wide">
+      <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/GUIDE.md">Edit this page on GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // Navbar: flat over the dark hero at the top, a floating glass pill once the page scrolls.
+    (() => {
+      const nav = document.querySelector("nav.glass");
+      const set = () => nav.classList.toggle("floating", scrollY > 8);
+      addEventListener("scroll", set, { passive: true });
+      set();
+    })();
+  </script>
+  <script>
+    // Copy buttons on code examples, and click-to-copy on paths in tables.
+    (() => {
+      const copy = async (text, el, done) => {
+        try { await navigator.clipboard.writeText(text); } catch { return; }
+        const old = el.textContent;
+        el.classList.add("done");
+        if (done) el.textContent = done;
+        setTimeout(() => { el.classList.remove("done"); if (done) el.textContent = old; }, 1500);
+      };
+      document.querySelectorAll(".prose pre").forEach((pre) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "copy";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", "Copy code");
+        b.addEventListener("click", () => copy(pre.querySelector("code")?.innerText.trimEnd() ?? pre.innerText, b, "Copied"));
+        // Wrap it so the button stays put when the code scrolls sideways.
+        const box = document.createElement("div");
+        box.className = "codeblock";
+        pre.before(box);
+        box.append(pre, b);
+      });
+      document.querySelectorAll(".prose td code").forEach((c) => {
+        if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
+        c.classList.add("copyable");
+        c.title = "Click to copy";
+        c.tabIndex = 0;
+        c.setAttribute("role", "button");
+        const go = () => copy(c.textContent, c);
+        c.addEventListener("click", go);
+        c.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+      });
+    })();
+
+    // Mark the section being read in the contents list.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc .contents a")].map((a) => [a.hash.slice(1), a]));
+      const seen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) {
+          links.forEach((a) => a.classList.remove("on"));
+          links.get(e.target.id)?.classList.add("on");
+        }
+      }, { rootMargin: "-80px 0px -70% 0px" });
+      document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
+  <script>
+    // Phone menu: the links open as a full-screen list under the bar.
+    (() => {
+      const nav = document.querySelector("nav"), btn = nav.querySelector(".menu-btn");
+      const set = (open) => {
+        nav.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open);
+        btn.setAttribute("aria-label", open ? "Close menu" : "Menu");
+        document.body.style.overflow = open ? "hidden" : "";
+      };
+      btn.addEventListener("click", () => set(!nav.classList.contains("open")));
+      nav.querySelectorAll(".links a").forEach((a) => a.addEventListener("click", () => set(false)));
+      addEventListener("keydown", (e) => e.key === "Escape" && nav.classList.contains("open") && (set(false), btn.focus()));
+      matchMedia("(min-width: 761px)").addEventListener("change", (e) => e.matches && set(false));
+    })();
+  </script>
+</body>
+</html>

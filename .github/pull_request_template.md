@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] `pnpm typecheck`, `cargo test` and `cargo clippy --all-targets` pass
-- [ ] Docs updated if behavior changed (README, docs/PLAN.md, docs/DESIGN.md, docs/MCP.md)
+- [ ] Docs updated if behavior changed (README, docs/PLAN.md, docs/DESIGN.md, docs/GUIDE.md, docs/MCP.md)
 - [ ] Screenshots attached for UI changes
 - [ ] No secrets, tokens or account IDs in code, logs or screenshots

@@ -134,7 +134,7 @@ Common types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `ci`, `chore`.
 
 ## Docs and the website
 
-- The MCP guide lives in `docs/MCP.md`. The website copy at `site/mcp.html` is generated from it: edit the Markdown, run `pnpm site:mcp`, and commit both files.
+- The website's docs pages are generated from Markdown: `docs/GUIDE.md` (Get started, at `/docs`) and `docs/MCP.md` (MCP guide, at `/mcp`). Edit the Markdown, run `pnpm site:docs`, and commit the Markdown and the generated `site/*.html` together.
 - The rest of `site/` is plain HTML and CSS with no build step. Open `site/index.html` in a browser to check a change.
 
 ## Getting help

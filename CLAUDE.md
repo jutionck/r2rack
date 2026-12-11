@@ -3,7 +3,7 @@
 Open-source Tauri v2 desktop app (React + TS + Tailwind v4 frontend, Rust backend) to manage **multiple Cloudflare R2 accounts** via API tokens, with no dashboard login.
 
 - Repo `jutionck/r2rack` (public, MIT) · site `r2rack.jutionck.com` · identifier `dev.r2rack.app` (renamed from r2desk, which was taken on GitHub)
-- Docs: `docs/PLAN.md` (architecture, roadmap) · `docs/DESIGN.md` (UI and copy) · `docs/MCP.md` (MCP guide) · `README.md` · `CONTRIBUTING.md`
+- Docs: `docs/PLAN.md` (architecture, roadmap) · `docs/DESIGN.md` (UI and copy) · `docs/GUIDE.md` (Get started, website `/docs`) · `docs/MCP.md` (MCP guide) · `README.md` · `CONTRIBUTING.md`
 
 ## Contents
 
@@ -19,7 +19,8 @@ Open-source Tauri v2 desktop app (React + TS + Tailwind v4 frontend, Rust backen
 
 **Docs**
 - Keep the docs current in the same change: when behavior, features, UI patterns or the roadmap change, update `CLAUDE.md` (this file), `README.md` (user-facing features, install, tokens), `docs/PLAN.md` (milestones) and `docs/DESIGN.md` (components, layers, copy) as needed.
-- The MCP guide lives in `docs/MCP.md`; `site/mcp.html` is generated from it with `pnpm site:mcp` (`scripts/site-mcp.mjs`, react-markdown). Edit the Markdown, regenerate, commit both. Link to it as `/mcp` (GitHub Pages serves `mcp.html` there), never `mcp.html`.
+- The website's docs pages are generated from Markdown with `pnpm site:docs` (`scripts/site-docs.mjs`, react-markdown): `docs/GUIDE.md` → `site/docs.html` (Get started) and `docs/MCP.md` → `site/mcp.html` (MCP guide). Edit the Markdown, regenerate, commit both. Link to them as `/docs` and `/mcp` (GitHub Pages serves the `.html` there), never `docs.html` / `mcp.html`. A new docs page = one entry in the script's `pages` list.
+- When install steps, token permissions, account or server fields, or costs change, update `docs/GUIDE.md` along with the README.
 
 **Language and copy**
 - The user communicates in Indonesian, but everything in the project is English: UI copy, Rust error messages, docs, README, commits (open source for a worldwide audience).
@@ -55,7 +56,7 @@ Open-source Tauri v2 desktop app (React + TS + Tailwind v4 frontend, Rust backen
 - `pnpm tauri dev`: run the app (don't kill the user's running instance)
 - `pnpm build`: frontend build (`tsc && vite build`) · `pnpm typecheck`
 - `cd src-tauri && cargo build` · `cargo test` · `cargo clippy --all-targets`
-- `pnpm site:mcp`: regenerate `site/mcp.html` from `docs/MCP.md`
+- `pnpm site:docs`: regenerate `site/docs.html` and `site/mcp.html` from `docs/GUIDE.md` and `docs/MCP.md`
 - Rust may need `. "$HOME/.cargo/env"` in older shells.
 - Ignored tests: `cargo test -- --ignored secrets` (keychain), `cargo test -- --ignored server` (needs `R2RACK_SSH_TEST=<dir>` and an sshd on 127.0.0.1:2222, see `servers.rs` tests).
 
@@ -263,10 +264,11 @@ Next: more package managers (winget, Scoop).
 - `site/index.html` + `site/home.css`, static, no build. Deployed by `.github/workflows/pages.yml` to GitHub Pages at `r2rack.jutionck.com` (custom domain set in the repo's Pages settings; DNS CNAME `r2rack` → `jutionck.github.io` in Cloudflare, DNS only). The workflow copies `docs/screenshots/*.png` to `img/` and `public/icon.svg`.
 - Layout: dark first, Apple-style. Centered hero with a large headline and the app screenshot, a figure row, a statement whose sentences light up on scroll, one full-width section per feature alternating black and `#f5f5f7`, a tile grid, AI, privacy, download, open source. Orange is the only accent. Download links are filled from the GitHub API `releases/latest`.
 - Motion: sections and screenshots fade/rise in via IntersectionObserver, all off with reduced motion or without JS.
-- Navbar (`nav.glass`, landing page and MCP guide; the guide's comes from `scripts/site-mcp.mjs`): flat black like the hero at the top; once the page scrolls, a centered, fully rounded floating pill of dark glass (blur 24px, 74% opacity so links stay readable over light sections), keeping its 52px height so nothing shifts. The phone menu forces the flat bar; on phones (≤ 600px) the logo shows only the icon.
+- Navbar (`nav.glass`, landing page and docs pages; theirs comes from `scripts/site-docs.mjs`; links Features, Migrate, AI assistants, Privacy, Docs, GitHub, Download): flat black like the hero at the top; once the page scrolls, a centered, fully rounded floating pill of dark glass (blur 24px, 74% opacity so links stay readable over light sections), keeping its 52px height so nothing shifts. The phone menu forces the flat bar; on phones (≤ 600px) the logo shows only the icon.
 - Back to top: a round button bottom right after the first screen (JS only, hidden while the phone menu is open).
 - Clips: the Browse, Sort and filter, Servers, Transfers and Migrate sections show short looping clips (`site/video/{search,filter,servers,transfers,migrate}.mp4`, H.264 2560×1600, ~0.3–0.5 MB each, posters = last frame as `.jpg`), recorded from the mock with a drawn cursor, frame by frame at 30 fps (the mock fakes `transfer-update` events for moving progress). They play muted only while on screen, never with reduced motion (poster instead). Upload links and Usage keep screenshots.
-- `site/home.css` also styles the MCP guide (dark hero with the example questions as bubbles, then the guide on `#f5f5f7` with a sticky contents list that marks the section being read) and the upload page (plus a few page styles of its own).
+- Docs: the navbar's "Docs" opens `/docs` (Get started: install, R2 token, account, analytics token, servers, costs, troubleshooting); the download section's note and the footer link there too. Docs pages share a "Docs" page switcher above the contents list.
+- `site/home.css` also styles the docs pages (dark hero, the MCP guide's example questions as bubbles, then the guide on `#f5f5f7` with a sticky contents list that marks the section being read) and the upload page (plus a few page styles of its own).
 
 ### Screenshots
 - `docs/screenshots/` (browser, dashboard, transfers, search, migrate, uploadlink, filter, servers; light and dark), captured from `dist` with a mock `__TAURI_INTERNALS__` and English sample data. Used by the README (light/dark via `<picture>`) and the website.

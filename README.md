@@ -2,7 +2,7 @@
 
 An open-source desktop app for managing many Cloudflare R2 accounts with API tokens, without logging in to the Cloudflare dashboard. Built with Tauri, Rust and React; runs on macOS, Windows and Linux.
 
-[Website](https://r2rack.jutionck.com) · [Download](https://github.com/jutionck/r2rack/releases/latest) · [MCP guide](https://r2rack.jutionck.com/mcp) · [Discussions](https://github.com/jutionck/r2rack/discussions)
+[Website](https://r2rack.jutionck.com) · [Download](https://github.com/jutionck/r2rack/releases/latest) · [Get started](https://r2rack.jutionck.com/docs) · [MCP guide](https://r2rack.jutionck.com/mcp) · [Discussions](https://github.com/jutionck/r2rack/discussions)
 
 > Installers are not code-signed yet, so macOS and Windows warn on first launch. See [Install](#install) for the one-time steps.
 
@@ -94,7 +94,7 @@ Add a VPS, a NAS or any machine with SSH, using a key file, your SSH agent or a 
 
 ## Install
 
-Download the installer for your system from the [Releases page](https://github.com/jutionck/r2rack/releases).
+Download the installer for your system from the [Releases page](https://github.com/jutionck/r2rack/releases). The same steps, plus token setup and troubleshooting, are on the website: [Get started](https://r2rack.jutionck.com/docs).
 
 | System | File |
 |---|---|

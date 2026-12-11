@@ -396,11 +396,12 @@ All pages in `site/` are static HTML sharing `site/home.css`.
 - **Small screens:** up to 760px wide the nav shows only the logo and a menu button. The menu opens the links as a full-screen black list (large type, hairlines between items) ending in a full-width orange Download button, and closes on a link, Escape or when the window grows. Tiles go two per row up to 900px (the last one full width) and one per row up to 600px. Nothing may scroll sideways at 390, 768 or 1024px.
 - **Back to top:** a round button bottom right after the first screen, hidden while the phone menu is open.
 
-### MCP guide (`site/mcp.html`)
+### Docs pages (`site/docs.html`, `site/mcp.html`)
 
-Generated from `docs/MCP.md` by `scripts/site-mcp.mjs`. Same navbar as the landing page.
+Generated from `docs/GUIDE.md` (Get started, `/docs`) and `docs/MCP.md` (MCP guide, `/mcp`) by `scripts/site-docs.mjs`. Same navbar as the landing page, with "Docs" (or "AI assistants" on the MCP guide) marked as the current page.
 
-- A dark hero with the title and the example questions as chat bubbles, then the guide on the off-white background with a sticky contents list, and tables and code in white rounded cards.
+- A dark hero with a "Docs · …" eyebrow and the title (the MCP guide adds the example questions as chat bubbles), then the guide on the off-white background with tables and code in white rounded cards.
+- Left column, sticky: a "Docs" switcher listing every docs page (current one in primary text, weight 500), a hairline, then "On this page" with the sections, marking the one being read. Up to 860px the contents list hides and the switcher becomes a row of pill links above the guide.
 - Every code example has a Copy pill in its top-right corner (turns orange with "Copied"). The block is wrapped so the button doesn't scroll with long lines, and on phones the code starts below it.
 - Paths in tables (anything with a "/" or ending in ".exe") copy on click or Enter.
 
