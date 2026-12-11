@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, Notice, Select, inputClass } from "./ui";
@@ -90,7 +91,7 @@ export default function UploadLinkDialog({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}
@@ -201,6 +202,7 @@ export default function UploadLinkDialog({
           )}
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

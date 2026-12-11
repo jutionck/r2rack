@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Button, IconButton, Notice, Spinner, inputClass } from "./ui";
@@ -176,7 +177,7 @@ export default function MetadataDialog({
 
   const loading = single && !meta && !loadError;
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && cancel()}
@@ -372,6 +373,7 @@ export default function MetadataDialog({
           </div>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

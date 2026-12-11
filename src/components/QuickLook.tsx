@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import Preview, { kindOf } from "./Preview";
@@ -90,7 +91,7 @@ export default function QuickLook({
     "absolute top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white/80 " +
     "transition-colors duration-150 ease-out hover:bg-white/20 hover:text-white disabled:pointer-events-none disabled:opacity-0";
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -145,6 +146,7 @@ export default function QuickLook({
           <ChevronRight size={20} />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

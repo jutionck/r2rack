@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Check, X } from "lucide-react";
@@ -93,7 +94,7 @@ export default function AccountForm({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -271,6 +272,7 @@ export default function AccountForm({
           </div>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

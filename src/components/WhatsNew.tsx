@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -38,7 +39,7 @@ export default function WhatsNew({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -75,7 +76,8 @@ export default function WhatsNew({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

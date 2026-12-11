@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 // A bucket's CORS rules and lifecycle rules. Each tab saves on its own.
 import { useEffect, useState } from "react";
 import { Lock, Plus, Trash2, X } from "lucide-react";
@@ -109,7 +110,7 @@ export default function BucketSettings({
   const setRuleAt = (i: number, patch: Partial<LifecycleRule>) =>
     setRules((rs) => rs && rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}
@@ -329,7 +330,8 @@ export default function BucketSettings({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

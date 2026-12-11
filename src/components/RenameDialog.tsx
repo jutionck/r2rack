@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Notice, inputClass } from "./ui";
 import { api, errorMessage, type Job, type PlanSummary } from "../lib/api";
@@ -76,7 +77,7 @@ export default function RenameDialog({
 
   const unchanged = name.trim() === oldName || !name.trim();
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && cancel()}
@@ -128,6 +129,7 @@ export default function RenameDialog({
           </Button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

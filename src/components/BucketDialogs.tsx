@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 // Create a bucket, and empty or delete one. Emptying runs as a normal delete job in
 // Transfers; deleting the bucket happens at the end of that job.
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -23,13 +24,14 @@ function useEscape(onEscape: () => void) {
 }
 
 function Modal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

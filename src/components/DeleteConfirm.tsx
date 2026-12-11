@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect } from "react";
 import { Button } from "./ui";
 import type { PlanSummary } from "../lib/api";
@@ -35,7 +36,7 @@ export default function DeleteConfirm({
       ? "Only empty folders are selected"
       : `${count(plan.files, "file")}, ${formatBytes(plan.bytes)} in total, will be deleted from`;
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}
@@ -78,6 +79,7 @@ export default function DeleteConfirm({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

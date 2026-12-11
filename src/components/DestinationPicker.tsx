@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ChevronRight, Database, Folder, Loader2, X } from "lucide-react";
@@ -137,7 +138,7 @@ export default function DestinationPicker({
   const otherAccount = streamNote && !fromServer && at.accountId !== start.accountId;
   const verb = mode === "copy" ? "Copy" : "Move";
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}
@@ -328,6 +329,7 @@ export default function DestinationPicker({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect } from "react";
 import { Button } from "./ui";
 import type { PlanSummary } from "../lib/api";
@@ -35,7 +36,7 @@ export default function ServerMoveConfirm({
   const all = conflicts === plan.files;
   const moved = conflicts > 0 ? plan.files - conflicts : plan.files;
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}
@@ -80,6 +81,7 @@ export default function ServerMoveConfirm({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

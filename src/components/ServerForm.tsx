@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, FolderOpen, X } from "lucide-react";
 import { api, errorMessage, type Server, type ServerAuth, type ServerInput, type ServerTest } from "../lib/api";
@@ -128,7 +129,7 @@ export default function ServerForm({
     else setHostKey(server?.hostKey ?? null);
   }
 
-  return (
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -346,7 +347,8 @@ export default function ServerForm({
           </div>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
