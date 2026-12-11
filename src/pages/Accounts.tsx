@@ -4,7 +4,7 @@ import PageHeader from "../components/PageHeader";
 import AccountForm from "../components/AccountForm";
 import ServerForm from "../components/ServerForm";
 import TestResultNote from "../components/TestResultNote";
-import { AccountAvatar, Button, EmptyState, IconButton, Notice, Spinner } from "../components/ui";
+import { AccountAvatar, Button, EmptyState, IconButton, Notice, Spinner, pageWidth, cx } from "../components/ui";
 import { api, errorMessage, type Account, type Server, type TestResult } from "../lib/api";
 import { forgetAccount, serverSession } from "../lib/browseCache";
 import { useAccounts } from "../lib/useAccounts";
@@ -65,7 +65,7 @@ export default function Accounts() {
         }
       />
 
-      <section className="space-y-4 p-8">
+      <section className={cx(pageWidth, "space-y-4 p-8")}>
         <div className="card flex gap-3 px-5 py-4">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-ok-ink" />
           <div className="text-sm">
@@ -208,7 +208,7 @@ function ServersSection() {
   }
 
   return (
-    <section className="space-y-4 px-8 pb-8">
+    <section className={cx(pageWidth, "space-y-4 px-8 pb-8")}>
       <div className="flex items-end justify-between gap-4 pt-2">
         <div>
           <h2 className="text-base font-medium">Servers</h2>

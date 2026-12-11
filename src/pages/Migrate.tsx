@@ -20,6 +20,7 @@ import {
   Spinner,
   cx,
   inputClass,
+  pageWidth,
 } from "../components/ui";
 import {
   api,
@@ -194,7 +195,7 @@ export default function Migrate() {
   return (
     <>
       <PageHeader title="Migrate" />
-      <section className="max-w-3xl space-y-4 p-8">
+      <section className={cx(pageWidth, "space-y-4 p-8")}>
         {error && <Notice tone="error">{error}</Notice>}
         {loading ? (
           <Spinner label="Loading accounts" />
@@ -469,7 +470,7 @@ function BucketSource({
   }, [accountId]);
 
   return (
-    <div className="mt-4 grid grid-cols-2 gap-4">
+    <div className="mt-4 grid max-w-2xl grid-cols-2 gap-4">
       {/* Not <Field>: a <label> around the list would re-open it on every click. */}
       <div>
         <span className="text-xs font-medium text-fg-2">Account</span>
@@ -553,7 +554,7 @@ function S3Source({
   }
 
   return (
-    <div className="mt-4 space-y-4">
+    <div className="mt-4 max-w-2xl space-y-4">
       <div className="grid grid-cols-3 gap-4">
         <div className="col-span-2">
           <Field label="Endpoint" hint="Leave empty for Amazon S3">
@@ -688,7 +689,7 @@ function ServerSource({
   }
 
   return (
-    <div className="mt-4 space-y-3">
+    <div className="mt-4 max-w-2xl space-y-3">
       <div>
         <span className="text-xs font-medium text-fg-2">Server</span>
         <Select
@@ -800,7 +801,7 @@ function Review({
   const toBytes = replace ? plan.bytes : plan.bytes - plan.existingBytes;
   return (
     <div className="space-y-4">
-      <dl className="grid grid-cols-3 gap-4">
+      <dl className="grid max-w-2xl grid-cols-3 gap-4">
         <Figure label="Files" value={plan.files.toLocaleString("en-US")} sub={formatBytes(plan.bytes)} />
         <Figure
           label="Already there"
@@ -927,12 +928,13 @@ function RunStep({ jobId, onDone }: { jobId: string; onDone: () => void }) {
       </div>
 
       <ProgressBar
+        className="max-w-md"
         value={finished ? 1 : progress}
         tone={job.status === "paused" ? "idle" : finished ? (job.filesFailed ? "danger" : "ok") : "brand"}
         indeterminate={job.status === "listing" || job.status === "verifying"}
       />
 
-      <dl className="grid grid-cols-4 gap-4">
+      <dl className="grid max-w-3xl grid-cols-4 gap-4">
         <Figure label="Copied" value={copied.toLocaleString("en-US")} sub={`of ${count(job.filesTotal, "file")}`} />
         <Figure label="Skipped" value={job.filesSkipped.toLocaleString("en-US")} sub="Already there" />
         <Figure label="Failed" value={job.filesFailed.toLocaleString("en-US")} sub={job.filesFailed ? "Can be retried" : "None"} />

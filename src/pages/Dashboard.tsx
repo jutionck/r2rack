@@ -5,7 +5,7 @@ import PageHeader from "../components/PageHeader";
 import AccountForm from "../components/AccountForm";
 import UsagePanel from "../components/UsagePanel";
 import Welcome from "../components/Welcome";
-import { AccountAvatar, AccountDot, Button, Notice, ProgressBar, Spinner, cx } from "../components/ui";
+import { AccountAvatar, AccountDot, Button, Notice, ProgressBar, Spinner, cx, pageWidth } from "../components/ui";
 import { bucketCache, session } from "../lib/browseCache";
 import { count, formatBytes } from "../lib/format";
 import { isFinished, useTransfers } from "../lib/transfers";
@@ -43,7 +43,7 @@ export default function Dashboard() {
           )
         }
       />
-      <section className="space-y-8 p-8">
+      <section className={cx(pageWidth, "space-y-8 p-8")}>
         {error && <Notice tone="error">{error}</Notice>}
         {loading ? (
           <Spinner label="Loading accounts" />

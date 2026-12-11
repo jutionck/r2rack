@@ -125,7 +125,9 @@ Everything sits on a 4px grid. Arbitrary values (`mt-[13px]`, `text-[11px]`) are
 | Browser tree pane | 224px, 256px at `xl` |
 | File panel | 320px, 384px at `xl` |
 | Browser list toolbar | 48px |
-| Page content | `p-8`; Dashboard sections `space-y-8`, other pages `space-y-4` |
+| Page content | `pageWidth` from `ui.tsx` (`w-full max-w-6xl`, left-aligned) + `p-8` on every page except the Browser; Dashboard sections `space-y-8`, other pages `space-y-4` |
+| Forms inside a full-width card | `max-w-2xl`, so fields keep a readable width |
+| Progress bars in transfer items | `max-w-md` (448px), in Transfers rows and the Migrate job card |
 | Nav rows, tree rows, buttons, inputs | 28px (`h-7`), desktop density |
 | Small buttons | 24px (`h-6`) |
 | List rows | 32px (`ROW_HEIGHT`) |
@@ -332,7 +334,7 @@ Copy actions write through the clipboard plugin and confirm with a notice (`Link
 
 ### Pages
 
-- **Migrate** (`src/pages/Migrate.tsx`): a `max-w-3xl` column of numbered step cards (number in mono `fg-3`, then the title). Later steps are dimmed until the earlier one is done.
+- **Migrate** (`src/pages/Migrate.tsx`): numbered step cards at the shared page width (forms inside capped at `max-w-2xl`, figure rows at `max-w-2xl` / `max-w-3xl`) (number in mono `fg-3`, then the title). Later steps are dimmed until the earlier one is done.
   1. **Source:** four option tiles (This computer, Server, R2 bucket, Other S3 service); the selected tile uses `brand-soft` with a `brand-ink` border.
      - Server shows a server `Select`, a small folder browser (Up, the path in mono, folders to open; listings are free), "Use this folder" (then "Folder chosen") and the "contents only" checkbox. With no servers it links to Accounts. Step 2 then says files pass through this computer.
      - Other S3 service shows a form (Endpoint with "Leave empty for Amazon S3", Region, Bucket, optional Folder, Access Key ID and Secret Access Key in mono, a path-style checkbox) and "Check connection", which confirms in `ok-ink` ("Connected to host/bucket"). A large S3 migration (100 GB or 1 million files) gets an info notice with a "Super Slurper" link.
@@ -340,7 +342,7 @@ Copy actions write through the clipboard plugin and confirm with a notice (`Link
   3. **Check and start:** Scan, then three figures (Files, Already there, Estimated requests), Skip/Replace radios only when something exists, a free-tier note only when the estimate passes half of one account's free tier, and "Start migration" as the one primary button.
   - While running, the steps are replaced by one card with the job's progress bar (indeterminate while "Checking the destination"), four figures (Copied, Skipped, Failed, Data), Pause/Resume/Retry failed, the failed file list in mono and a link to Transfers. A passed check shows an `ok` notice ("Checked at the destination: 1,240 files there with the same size"); mismatches appear in the failed list with their reason.
   - The wizard's state lives in a module variable, so leaving the page keeps it.
-- **Transfers rows:** the action column is a fixed 176px so progress bars line up. Running or queued jobs that can be resumed show Pause (ghost) and Cancel (ghost); paused jobs show Resume (secondary) and Cancel, plus one muted line saying what Resume does; failed jobs that can be resumed show Retry (secondary), which redoes only the failed files. `paused` uses the idle tone and a muted dot.
+- **Transfers rows:** the action column is a fixed 176px and the progress bar stops at `max-w-md`, so bars line up and keep one length. Running or queued jobs that can be resumed show Pause (ghost) and Cancel (ghost); paused jobs show Resume (secondary) and Cancel, plus one muted line saying what Resume does; failed jobs that can be resumed show Retry (secondary), which redoes only the failed files. `paused` uses the idle tone and a muted dot.
 - `UsagePanel` (`src/components/UsagePanel.tsx`, Dashboard): one card per account that has an analytics token. Three meters (Storage, Class A, Class B) with the value and the share of the free tier on the right; the bar turns `danger` from 80%. Under the meters, the largest buckets in mono with their size. Accounts without a token get a quiet row with an "Add token" button that opens the account form focused on the token field. Never show a total across accounts.
 - `McpCard` (`src/components/McpCard.tsx`, About, under the app card): title "AI assistants (MCP)", one paragraph saying what an assistant can and can't do, and a secondary "Turn on"/"Turn off" button on the right.
   - When on: one row per installed client (name, status line in `ok-ink` / `fg-3` / `danger-ink`, Connect or Update as a small secondary button, Remove as ghost). After Connect the status says what to restart.

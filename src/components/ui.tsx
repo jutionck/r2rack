@@ -204,6 +204,9 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 // Forms
 // ---------------------------------------------------------------------------
 
+/** Content width shared by every page except the Browser: full width, capped on very wide windows. */
+export const pageWidth = "w-full max-w-6xl";
+
 export const inputClass =
   "h-7 w-full rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg outline-none select-text " +
   "placeholder:text-fg-3 transition-[border-color,box-shadow] duration-150 ease-out " +

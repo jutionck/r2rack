@@ -5,7 +5,7 @@ import { ArrowUpRight, Coffee, GitFork, RefreshCw, Star } from "lucide-react";
 import McpCard from "../components/McpCard";
 import PageHeader from "../components/PageHeader";
 import { Mark } from "../components/Sidebar";
-import { Button, cx } from "../components/ui";
+import { Button, cx, pageWidth } from "../components/ui";
 import { DEVELOPER, ISSUES_URL, REPO, REPO_URL, TRAKTEER_URL, useRepoStats } from "../lib/project";
 import { checkForUpdates, installUpdate, useUpdate } from "../lib/updates";
 
@@ -27,7 +27,7 @@ export default function About() {
   return (
     <>
       <PageHeader title="About" />
-      <section className="grid max-w-5xl items-start gap-4 p-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <section className={cx(pageWidth, "grid items-start gap-4 p-8 lg:grid-cols-[minmax(0,1fr)_320px]")}>
         <div className="min-w-0 space-y-4">
           {/* The app */}
           <div className="card p-6">

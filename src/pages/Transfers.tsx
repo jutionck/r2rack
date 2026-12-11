@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader";
-import { AccountDot, Button, EmptyState, ProgressBar, cx } from "../components/ui";
+import { AccountDot, Button, EmptyState, ProgressBar, cx, pageWidth } from "../components/ui";
 import { type TransferMode, type TransferStatus } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 import { cancelJob, clearFinished, isFinished, pauseJob, resumeJob, useTransfers, type JobView } from "../lib/transfers";
@@ -89,7 +89,7 @@ export default function Transfers() {
           )
         }
       />
-      <section className="p-8">
+      <section className={cx(pageWidth, "p-8")}>
         {jobs.length === 0 ? (
           <EmptyState title="No transfers yet">
             Select files or folders in{" "}
@@ -155,7 +155,7 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
           {job.status !== "queued" && (
             <>
               <ProgressBar
-                className="mt-3"
+                className="mt-3 max-w-md"
                 value={ratio}
                 tone={tone}
                 indeterminate={job.status === "listing" || job.status === "verifying"}
