@@ -231,6 +231,7 @@ Copy actions write through the clipboard plugin and confirm with a notice (`Link
 
 - The shell has three parts: the sidebar, then a main column with `NetworkBanner` on top, then the page.
 - Pages scroll inside the main column; the Browser fills it (`h-full`).
+- A dialog form that scrolls (the account form at 1280×800) scrolls its test result or error into view when it arrives, so a click on Test connection or Save always shows its answer.
 - The Browser list is a **container** (`@container`), so it adapts to its own width, not the window's:
 
   | Container width | Layout |

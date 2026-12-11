@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { api, errorMessage, type Account, type AccountInput, type TestResult } from "../lib/api";
@@ -47,6 +47,11 @@ export default function AccountForm({
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<TestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The form scrolls on small windows: bring a test result or error into view when it arrives.
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (test || error) resultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [test, error]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -254,8 +259,10 @@ export default function AccountForm({
             )}
           </div>
 
-          {test && <TestResultNote result={test} />}
-          {error && <Notice tone="error">{error}</Notice>}
+          <div ref={resultRef} className="flex flex-col gap-3 empty:hidden">
+            {test && <TestResultNote result={test} />}
+            {error && <Notice tone="error">{error}</Notice>}
+          </div>
         </div>
 
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-t border-line px-6">
