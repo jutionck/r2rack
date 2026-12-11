@@ -73,6 +73,13 @@ const page = `<!doctype html>
   <meta property="og:title" content="${p.ogTitle}">
   <meta property="og:description" content="${p.ogDescription}">
   <meta property="og:url" content="https://r2rack.jutionck.com/${p.out}">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="r2rack">
+  <meta property="og:image" content="https://r2rack.jutionck.com/img/browser-dark.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1600">
+  <meta property="og:image:alt" content="r2rack browsing a bucket with folders, files and an image preview">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://r2rack.jutionck.com/${p.out}">

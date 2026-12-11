@@ -5,16 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>r2rack · Manage many Cloudflare R2 accounts from one desktop app</title>
   <meta name="description" content="Free, open-source desktop app for Cloudflare R2. Browse and search every account, download whole folders or ZIPs, upload, copy and migrate between accounts, share upload links, see usage, and browse your own servers over SSH and copy from them into R2, without logging in to the dashboard.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="r2rack">
   <meta property="og:title" content="r2rack">
   <meta property="og:description" content="Manage many Cloudflare R2 accounts from one desktop app. Free and open source.">
   <meta property="og:image" content="https://r2rack.jutionck.com/img/browser-dark.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1600">
+  <meta property="og:image:alt" content="r2rack browsing a bucket with folders, files and an image preview">
   <meta property="og:url" content="https://r2rack.jutionck.com/">
   <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "r2rack",
+    "description": "Free, open-source desktop app to manage many Cloudflare R2 accounts with API tokens: browse, search, download, upload, copy and migrate files, share upload links and see usage per account, without logging in to the dashboard.",
+    "url": "https://r2rack.jutionck.com/",
+    "applicationCategory": "DeveloperApplication",
+    "applicationSubCategory": "Cloud storage client",
+    "operatingSystem": "macOS, Windows, Linux",
+    "image": "https://r2rack.jutionck.com/img/browser-dark.png",
+    "screenshot": "https://r2rack.jutionck.com/img/browser-dark.png",
+    "downloadUrl": "https://github.com/jutionck/r2rack/releases/latest",
+    "installUrl": "https://r2rack.jutionck.com/docs",
+    "softwareHelp": "https://r2rack.jutionck.com/docs",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Jution Candra Kirana", "url": "https://github.com/jutionck" },
+    "codeRepository": "https://github.com/jutionck/r2rack",
+    "sameAs": ["https://github.com/jutionck/r2rack"]
+  }
+  </script>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://r2rack.jutionck.com/">
   <link rel="stylesheet" href="home.css">
   <meta name="theme-color" content="#000000">
   <script>document.documentElement.classList.add("js")</script>
+  <noscript><style>video.clip { display: none; }</style></noscript>
 </head>
 <body>
   <nav class="glass">
@@ -47,7 +76,10 @@
         <p class="meta" id="dl-meta">macOS, Windows and Linux · MIT license</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><img src="img/browser-dark.png" width="2560" height="1600" alt="r2rack browsing a bucket with folders, files and an image preview"></div>
+        <div class="shot" data-reveal><picture>
+          <source type="image/avif" srcset="img/browser-dark-1280.avif 1280w, img/browser-dark-1920.avif 1920w, img/browser-dark-2560.avif 2560w" sizes="(min-width: 1240px) 1192px, calc(100vw - 48px)">
+          <img src="img/browser-dark.png" width="2560" height="1600" fetchpriority="high" alt="r2rack browsing a bucket with folders, files and an image preview">
+        </picture></div>
       </div>
     </header>
 
@@ -74,7 +106,7 @@
         <p class="lead">All your accounts in one tree, with previews of images, video, PDFs and text. Press Space to see a file full window. Search a folder and everything below it by name. r2rack lists it once per session, so later searches cost no extra requests.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><video class="clip" src="video/search.mp4" poster="video/search.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a bucket, typing final in the filter and pressing Enter to search its subfolders, then opening a result"></video></div>
+        <div class="shot" data-reveal><video class="clip" src="video/search.mp4" data-poster="video/search.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a bucket, typing final in the filter and pressing Enter to search its subfolders, then opening a result"></video><noscript><img src="video/search.jpg" width="2560" height="1600" alt="Opening a bucket, typing final in the filter and pressing Enter to search its subfolders, then opening a result" loading="lazy"></noscript></div>
       </div>
     </section>
 
@@ -86,7 +118,7 @@
         <p class="lead">Sort any folder by name, size or date. Pick a day or a range on the calendar, or a quick choice like Last 7 days, to see only the files changed then. It works on search results too, and costs no extra requests.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><video class="clip" src="video/filter.mp4" poster="video/filter.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Sorting a backups folder by date, then picking December 1 to 10 on the calendar to show only those files"></video></div>
+        <div class="shot" data-reveal><video class="clip" src="video/filter.mp4" data-poster="video/filter.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Sorting a backups folder by date, then picking December 1 to 10 on the calendar to show only those files"></video><noscript><img src="video/filter.jpg" width="2560" height="1600" alt="Sorting a backups folder by date, then picking December 1 to 10 on the calendar to show only those files" loading="lazy"></noscript></div>
       </div>
     </section>
 
@@ -98,7 +130,7 @@
         <p class="lead">Add any machine you reach over SSH, with a key file, your SSH agent or a password. Browse its folders, preview files, download whole folders to your computer, or copy and move them into a bucket. r2rack checks the host key before it logs in, and passwords stay in your keychain.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><video class="clip" src="video/servers.mp4" poster="video/servers.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a web server in the Browser, going into a site folder and previewing index.html with its path, size and permissions"></video></div>
+        <div class="shot" data-reveal><video class="clip" src="video/servers.mp4" data-poster="video/servers.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Opening a web server in the Browser, going into a site folder and previewing index.html with its path, size and permissions"></video><noscript><img src="video/servers.jpg" width="2560" height="1600" alt="Opening a web server in the Browser, going into a site folder and previewing index.html with its path, size and permissions" loading="lazy"></noscript></div>
       </div>
     </section>
 
@@ -110,7 +142,7 @@
         <p class="lead">Sync a folder and skip what's already there, stream hundreds of files into one ZIP, drop folders on the window to upload, or copy between accounts. Pause any time. After a restart, only the files that aren't done yet continue.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><video class="clip" src="video/transfers.mp4" poster="video/transfers.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="A migration finishing and being checked at the destination, while a paused ZIP download is resumed"></video></div>
+        <div class="shot" data-reveal><video class="clip" src="video/transfers.mp4" data-poster="video/transfers.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="A migration finishing and being checked at the destination, while a paused ZIP download is resumed"></video><noscript><img src="video/transfers.jpg" width="2560" height="1600" alt="A migration finishing and being checked at the destination, while a paused ZIP download is resumed" loading="lazy"></noscript></div>
       </div>
     </section>
 
@@ -122,7 +154,7 @@
         <p class="lead">Copy from a folder on your computer or one of your servers, another R2 bucket, or Amazon S3, MinIO, Wasabi or Backblaze B2. The scan shows what's already there and how many billed requests it takes. When it's done, r2rack checks that every file arrived.</p>
       </div>
       <div class="wide">
-        <div class="shot" data-reveal><video class="clip" src="video/migrate.mp4" poster="video/migrate.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Choosing a folder and a destination bucket, scanning to see files already there and the estimated requests, then a migration running to the end"></video></div>
+        <div class="shot" data-reveal><video class="clip" src="video/migrate.mp4" data-poster="video/migrate.jpg" width="2560" height="1600" muted loop playsinline preload="none" aria-label="Choosing a folder and a destination bucket, scanning to see files already there and the estimated requests, then a migration running to the end"></video><noscript><img src="video/migrate.jpg" width="2560" height="1600" alt="Choosing a folder and a destination bucket, scanning to see files already there and the estimated requests, then a migration running to the end" loading="lazy"></noscript></div>
       </div>
     </section>
 
@@ -294,9 +326,16 @@
   </script>
   <script>
     // Feature clips play only while on screen, and never with reduced motion (the poster shows instead).
+    // Posters (a few hundred KB each) load only when a clip comes near the screen.
     (() => {
       const clips = document.querySelectorAll("video.clip");
-      if (!clips.length || matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+      const poster = (v) => { if (v.dataset.poster) { v.poster = v.dataset.poster; delete v.dataset.poster; } };
+      if (!("IntersectionObserver" in window)) { clips.forEach(poster); return; }
+      const near = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) { poster(e.target); near.unobserve(e.target); }
+      }, { rootMargin: "800px 0px" });
+      clips.forEach((v) => near.observe(v));
+      if (!clips.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const io = new IntersectionObserver((entries) => {
         for (const e of entries) e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause();
       }, { threshold: 0.4 });

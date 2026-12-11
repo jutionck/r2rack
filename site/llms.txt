@@ -1,0 +1,33 @@
+# r2rack
+
+> r2rack is a free, open-source (MIT) desktop app for macOS, Windows and Linux that manages many Cloudflare R2 accounts from one window using R2 API tokens, without logging in to the Cloudflare dashboard. Files stream directly between your computer and R2; there is no r2rack server or account, and secrets stay in the OS keychain.
+
+What it does:
+
+- Browse every account and bucket in one tree, with previews of images, video, PDFs and text, and search a folder and its subfolders by name.
+- Download files, whole folders (synced, skipping files already there) or one streamed ZIP; upload files and folders; copy and move between buckets and accounts.
+- Migrate into R2 from a local folder, another R2 bucket, an SSH server, or S3-compatible storage (Amazon S3, MinIO, Wasabi, Backblaze B2), with an estimate of billed Class A/B requests first and a check afterwards.
+- Browse your own servers over SSH/SFTP, download from them, and copy or move their files into R2.
+- Transfers can be paused and survive a restart.
+- Share download links (up to 7 days) and upload links that let anyone upload one file from a browser straight into a bucket.
+- Create, empty and delete buckets; edit CORS and lifecycle rules; edit Content-Type, Cache-Control and custom metadata.
+- See storage and Class A/B operations per account against that account's own free tier (needs an optional Cloudflare Account Analytics Read token).
+- A read-only MCP server lets AI assistants (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, Windsurf, VS Code, OpenCode) list buckets, find and read files, make download links and check usage. It is off until turned on and cannot change anything.
+
+r2rack is not affiliated with Cloudflare.
+
+## Docs
+
+- [Get started](https://r2rack.jutionck.com/docs): install, create an R2 API token, add an account, usage analytics, SSH servers, what things cost, troubleshooting
+- [MCP guide for AI assistants](https://r2rack.jutionck.com/mcp): turn on the MCP server, connect a client, tools, limits, privacy
+
+## Download
+
+- [Latest release](https://github.com/jutionck/r2rack/releases/latest): .dmg (Apple Silicon, Intel), .exe and .msi (Windows), .deb, .rpm and .AppImage (Linux)
+- Homebrew: `brew trust jutionck/tap` then `brew install jutionck/tap/r2rack`
+
+## Optional
+
+- [Source code on GitHub](https://github.com/jutionck/r2rack)
+- [Contributing guide](https://github.com/jutionck/r2rack/blob/main/CONTRIBUTING.md)
+- [Releases and changelog](https://github.com/jutionck/r2rack/releases)
