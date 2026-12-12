@@ -138,7 +138,94 @@
      "published": "2026-12-07"
     }
    }
+  },
+  {
+   "date": "2026-12-12",
+   "installers": {
+    "macArm": 21,
+    "macIntel": 18,
+    "winExe": 18,
+    "winMsi": 15,
+    "deb": 18,
+    "rpm": 16,
+    "appImage": 16
+   },
+   "macUpdates": 42,
+   "checks": 52,
+   "repo": {
+    "stars": 1,
+    "forks": 0,
+    "watchers": 0
+   },
+   "versions": {
+    "v0.9.1": {
+     "installers": 19,
+     "macUpdates": 3,
+     "checks": 5,
+     "published": "2026-12-11"
+    },
+    "v0.9.0": {
+     "installers": 11,
+     "macUpdates": 3,
+     "checks": 4,
+     "published": "2026-12-11"
+    },
+    "v0.8.0": {
+     "installers": 8,
+     "macUpdates": 3,
+     "checks": 6,
+     "published": "2026-12-10"
+    },
+    "v0.7.0": {
+     "installers": 8,
+     "macUpdates": 5,
+     "checks": 6,
+     "published": "2026-12-10"
+    },
+    "v0.6.1": {
+     "installers": 9,
+     "macUpdates": 5,
+     "checks": 4,
+     "published": "2026-12-10"
+    },
+    "v0.6.0": {
+     "installers": 8,
+     "macUpdates": 5,
+     "checks": 4,
+     "published": "2026-12-10"
+    },
+    "v0.5.0": {
+     "installers": 7,
+     "macUpdates": 6,
+     "checks": 6,
+     "published": "2026-12-09"
+    },
+    "v0.4.0": {
+     "installers": 9,
+     "macUpdates": 5,
+     "checks": 8,
+     "published": "2026-12-09"
+    },
+    "v0.3.0": {
+     "installers": 21,
+     "macUpdates": 3,
+     "checks": 6,
+     "published": "2026-12-09"
+    },
+    "v0.2.0": {
+     "installers": 8,
+     "macUpdates": 2,
+     "checks": 3,
+     "published": "2026-12-08"
+    },
+    "v0.1.0": {
+     "installers": 14,
+     "macUpdates": 2,
+     "checks": 0,
+     "published": "2026-12-07"
+    }
+   }
   }
  ],
- "updatedAt": "2026-12-11T18:21:17.003Z"
+ "updatedAt": "2026-12-12T16:59:46.695Z"
 }
