@@ -167,12 +167,12 @@ Create a token in the Cloudflare dashboard under **R2 → Manage R2 API Tokens**
 | Everything, including uploads, bucket creation and bucket settings | **Admin Read & Write** |
 | Work in specific buckets only | A bucket-scoped token. It can't list buckets, so enter the bucket names when you add the account. Give it **Object Read & Write** to upload |
 
-- Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so its token needs write access there too.
+- Copy and move need read access on the source and write access on the destination. R2 moves retain the source objects for manual review and deletion because the API cannot delete a specific ETag atomically.
 - Rename, delete and editing metadata need write access (**Object Read & Write** or **Admin Read & Write**).
 
 What it costs on R2:
 - Deletes are free.
-- A rename is a copy inside R2 plus a delete, so renaming a folder costs one Class A operation per file in it.
+- Renaming an R2 object copies it to the new key. Review the copy before deleting the original.
 - Editing metadata copies each file onto itself inside R2: one Class A operation per file that changes. Files that already match are skipped.
 
 ### Analytics token (optional)

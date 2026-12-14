@@ -179,6 +179,9 @@ function JobRow({ job, color }: { job: JobView; color?: string }) {
             </>
           )}
 
+          {job.originalsRetained && job.status === "done" && (
+            <p className="mt-2 text-xs text-fg-2">Copy complete. Review the destination before deleting the R2 originals.</p>
+          )}
           {job.status === "paused" && (
             <p className="mt-2 text-xs text-fg-3">
               {job.mode === "zip" || job.mode === "file"

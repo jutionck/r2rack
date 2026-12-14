@@ -1,7 +1,7 @@
 //! Download jobs from your own servers over SFTP: one file, or folders kept as folders.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,7 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt as _};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use super::download::{Fail, create_part, io_fail, part_path, until_canceled, with_retry};
+use super::download::{Fail, io_fail, until_canceled, with_retry};
 use super::{JobCtx, Mode, Status, paths, server_walk};
 use crate::error::{AppError, AppResult};
 use crate::servers::{Conn, Servers};
@@ -64,6 +64,7 @@ pub async fn run(ctx: &Arc<JobCtx>, app: &AppHandle, file_slots: Arc<Semaphore>,
     let dest = PathBuf::from(&req.dest);
     match req.mode {
         Mode::File => {
+            let dest = paths::Destination::selected(&dest).map_err(|e| AppError::Other(e.to_string()))?;
             let e = &entries[0];
             let _permit = file_slots.acquire_owned().await;
             match with_retry(ctx, || fetch(ctx, app, &req.server_id, e, &dest)).await {
@@ -76,6 +77,7 @@ pub async fn run(ctx: &Arc<JobCtx>, app: &AppHandle, file_slots: Arc<Semaphore>,
             }
         }
         Mode::Folder => {
+            let root = paths::open_root(&dest).map_err(|e| AppError::Other(e.to_string()))?;
             let mut set = JoinSet::new();
             for e in entries {
                 if ctx.canceled() {
@@ -83,7 +85,10 @@ pub async fn run(ctx: &Arc<JobCtx>, app: &AppHandle, file_slots: Arc<Semaphore>,
                 }
                 let permit = file_slots.clone().acquire_owned().await;
                 let (ctx, app, id) = (ctx.clone(), app.clone(), req.server_id.clone());
-                let path = paths::local_path(&dest, &e.parts);
+                let path = match paths::Destination::in_folder(&root, &e.parts) {
+                    Ok(path) => path,
+                    Err(err) => { ctx.fail(format!("{}: {err}", e.path)); continue; }
+                };
                 set.spawn(async move {
                     let _permit = permit;
                     if ctx.canceled() {
@@ -137,8 +142,8 @@ async fn enumerate(ctx: &JobCtx, conn: &Conn, req: &ServerDownloadRequest) -> Ap
 }
 
 /// Already downloaded: same size and modification time (set after each download).
-async fn same_file(path: &Path, e: &Entry) -> bool {
-    let Ok(meta) = tokio::fs::metadata(path).await else { return false };
+async fn same_file(path: &paths::Destination, e: &Entry) -> bool {
+    let Ok(meta) = path.existing().and_then(|f| f.metadata()) else { return false };
     let local = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs());
     meta.is_file() && meta.len() == e.size && e.mtime.is_some() && local == e.mtime.map(u64::from)
 }
@@ -154,7 +159,7 @@ pub(super) fn sftp_fail(e: impl std::fmt::Display) -> Fail {
 }
 
 /// One attempt: stream the file to `path` via `path.part`. Progress is rolled back on failure.
-async fn fetch(ctx: &JobCtx, app: &AppHandle, server_id: &str, e: &Entry, path: &Path) -> Result<(), Fail> {
+async fn fetch(ctx: &JobCtx, app: &AppHandle, server_id: &str, e: &Entry, path: &paths::Destination) -> Result<(), Fail> {
     let servers = app.state::<Servers>();
     let conn = match until_canceled(ctx, servers.get(app, server_id)).await.ok_or(Fail::Canceled)? {
         Ok(c) => c,
@@ -176,12 +181,9 @@ async fn fetch(ctx: &JobCtx, app: &AppHandle, server_id: &str, e: &Entry, path: 
 }
 
 /// Stream an open remote file to `path` via `path.part`, keeping its modified time.
-async fn write_file(ctx: &JobCtx, remote: &mut russh_sftp::client::fs::File, e: &Entry, path: &Path) -> Result<(), Fail> {
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(io_fail)?;
-    }
-    let part = part_path(path);
-    let mut file = create_part(&part).await.map_err(io_fail)?;
+async fn write_file(ctx: &JobCtx, remote: &mut russh_sftp::client::fs::File, e: &Entry, path: &paths::Destination) -> Result<(), Fail> {
+    let (part, file) = path.create_part().map_err(io_fail)?;
+    let mut file = tokio::io::BufWriter::with_capacity(1 << 20, file);
     let mut written: i64 = 0;
     let mut buf = vec![0u8; CHUNK];
     let streamed: Result<(), Fail> = async {
@@ -201,21 +203,16 @@ async fn write_file(ctx: &JobCtx, remote: &mut russh_sftp::client::fs::File, e: 
         file.flush().await.map_err(io_fail)
     }
     .await;
-    drop(file);
-    let streamed = match streamed {
-        Ok(()) => {
-            if let Some(t) = e.mtime
-                && let Ok(f) = std::fs::File::options().write(true).open(&part)
-            {
-                let _ = f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(t)));
-            }
-            tokio::fs::rename(&part, path).await.map_err(io_fail)
-        }
-        err => err,
-    };
+    if streamed.is_ok() && let Some(t) = e.mtime {
+        let file = file.into_inner().into_std().await;
+        let _ = file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(t)));
+    } else {
+        drop(file);
+    }
+    let streamed = streamed.and_then(|()| path.commit(&part).map_err(io_fail));
     if streamed.is_err() {
         ctx.add_bytes(-written);
-        let _ = tokio::fs::remove_file(&part).await;
+        path.discard(&part);
     }
     streamed
 }
@@ -251,7 +248,7 @@ mod tests {
 
         let out = tempdir();
         for e in &entries {
-            let path = paths::local_path(&out, &e.parts);
+            let path = paths::Destination::in_folder(&paths::open_root(&out).unwrap(), &e.parts).unwrap();
             let mut remote = conn.sftp.open(e.path.as_str()).await.unwrap();
             assert!(write_file(&ctx, &mut remote, e, &path).await.is_ok());
             assert!(same_file(&path, e).await, "{}", e.path);

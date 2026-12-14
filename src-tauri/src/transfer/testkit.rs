@@ -124,6 +124,11 @@ pub async fn fake_s3() -> (Client, Arc<Mutex<FakeS3>>) {
                         let mut s = st.lock().unwrap();
                         let md5_ok = headers.get("content-md5").map(|m| *m == md5_b64(&body));
                         match (method.as_str(), q.get("uploadId"), q.contains_key("uploads")) {
+                            ("PUT", None, false) | ("POST", Some(_), false)
+                                if s.objects.contains_key(&path) && ["if-none-match", "cf-copy-destination-if-none-match"]
+                                    .iter().any(|name| headers.get(*name).is_some_and(|value| value == "*")) => {
+                                ("412 Precondition Failed", String::new(), b"<Error><Code>PreconditionFailed</Code></Error>".to_vec(), None)
+                            }
                             ("GET", None, _) if q.contains_key("list-type") => {
                                 // ListObjectsV2 without delimiter, one page.
                                 let bucket = path.trim_end_matches('/');
@@ -306,6 +311,8 @@ pub fn ctx() -> Arc<JobCtx> {
         resumable: false,
         verify: false,
         verified: None,
+        replace_existing: false,
+        originals_retained: false,
     };
     Arc::new(JobCtx {
         id: "t".into(),
@@ -314,6 +321,7 @@ pub fn ctx() -> Arc<JobCtx> {
         paused: AtomicBool::new(false),
         dirty: AtomicBool::new(false),
         unsaved: AtomicBool::new(false),
+        resume_lock: Default::default(),
         journal: None,
     })
 }

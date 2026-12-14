@@ -110,6 +110,11 @@ pub struct Job {
     /// Its work is saved, so it can be resumed after a pause, a failure or a restart.
     #[serde(default)]
     pub resumable: bool,
+    /// Old journals did not record overwrite consent. Resume those conservatively.
+    #[serde(default)]
+    pub replace_existing: bool,
+    #[serde(default)]
+    pub originals_retained: bool,
     /// Check the destination after copying (migrations).
     #[serde(default)]
     pub verify: bool,
@@ -138,6 +143,7 @@ pub struct JobCtx {
     dirty: AtomicBool,
     /// Changed since the snapshot was last saved.
     unsaved: AtomicBool,
+    resume_lock: tokio::sync::Mutex<()>,
     journal: Option<UnboundedSender<Msg>>,
 }
 
@@ -164,6 +170,24 @@ impl JobCtx {
 
     pub fn snapshot(&self) -> Job {
         self.job.lock().unwrap().clone()
+    }
+
+    fn destination_condition(&self) -> Option<String> {
+        let job = self.job.lock().unwrap();
+        (!job.replace_existing && job.mode != Mode::Metadata).then(|| "*".into())
+    }
+
+    fn begin_resume(&self, previous: Status, reset: impl FnOnce(&mut Job)) -> AppResult<()> {
+        let mut job = self.job.lock().unwrap();
+        if job.status != previous {
+            return Err(AppError::Invalid("Transfer status changed while resuming".into()));
+        }
+        self.cancel.store(false, Ordering::Relaxed);
+        self.paused.store(false, Ordering::Relaxed);
+        job.status = Status::Queued;
+        reset(&mut job);
+        self.dirty.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     pub fn canceled(&self) -> bool {
@@ -263,6 +287,7 @@ pub fn restore(app: &AppHandle) -> AppResult<()> {
                 paused: AtomicBool::new(false),
                 dirty: AtomicBool::new(false),
                 unsaved: AtomicBool::new(false),
+                resume_lock: Default::default(),
                 journal: Some(state.journal.clone()),
             }));
         }
@@ -386,7 +411,7 @@ pub async fn enqueue_server_download(
         return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
     }
     let label = req.label.clone();
-    start(&app, &transfers, Spec::ServerDownload { req }, label, 0, 0, false).await
+    start(&app, &transfers, Spec::ServerDownload { req }, label, 0, 0, false, false).await
 }
 
 #[tauri::command]
@@ -408,7 +433,7 @@ pub async fn enqueue_download(
         return Err(AppError::Invalid("Choose the download destination in the dialog".into()));
     }
     let label = req.label.clone();
-    start(&app, &transfers, Spec::Download { req }, label, 0, 0, false).await
+    start(&app, &transfers, Spec::Download { req }, label, 0, 0, false, false).await
 }
 
 /// Accounts and clients a spec needs: the source, and for a copy the destination.
@@ -443,6 +468,9 @@ async fn resolve(app: &AppHandle, spec: &Spec) -> AppResult<Resolved> {
         Some(id) => Some(account_client(app.clone(), id).await?),
         None => None,
     };
+    if let (Spec::Copy { req, .. }, Some((target, _))) = (spec, &dst) {
+        req.check_target(&acc.account_id, &target.account_id)?;
+    }
     Ok(Resolved { acc, client, dst })
 }
 
@@ -507,6 +535,7 @@ async fn start(
     files_total: u64,
     files_skipped: u64,
     verify: bool,
+    replace_existing: bool,
 ) -> AppResult<Job> {
     if let Spec::ServerDownload { req } = &spec {
         let acc = crate::servers::pseudo_account(app, &req.server_id)?;
@@ -525,6 +554,7 @@ async fn start(
     let r = resolve(app, &spec).await?;
     let mut job = job_for(&spec, &r, label, files_total, files_skipped);
     job.verify = verify;
+    job.replace_existing = replace_existing;
     let ctx = register(transfers, &job);
     let json = serde_json::to_string(&spec).map_err(|e| AppError::Other(e.to_string()))?;
     let _ = transfers.journal.send(Msg::Spec(Box::new(job.clone()), json));
@@ -539,10 +569,10 @@ fn launch_server(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec:
     let file_slots = transfers.file_slots.clone();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _slot = job_slots.acquire_owned().await;
-        if ctx.canceled() {
+        let Some(_slot) = download::until_canceled(&ctx, job_slots.acquire_owned()).await else {
+            finish(&ctx, Ok(()), "transfer");
             return;
-        }
+        };
         let result = server_download::run(&ctx, &app, file_slots, &req).await;
         finish(&ctx, result, "download");
     });
@@ -555,10 +585,10 @@ fn launch(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, 
     let file_slots = transfers.file_slots.clone();
     let part_slots = transfers.part_slots.clone();
     tauri::async_runtime::spawn(async move {
-        let _slot = job_slots.acquire_owned().await;
-        if ctx.canceled() {
-            return; // already marked by cancel_transfer or pause_transfer
-        }
+        let Some(_slot) = download::until_canceled(&ctx, job_slots.acquire_owned()).await else {
+            finish(&ctx, Ok(()), "transfer");
+            return;
+        };
         match spec {
             Spec::Download { req } => {
                 let result = download::run(&ctx, &r.client, file_slots, &req).await;
@@ -595,11 +625,14 @@ fn launch(app: &AppHandle, transfers: &Transfers, ctx: Arc<JobCtx>, spec: Spec, 
                     Mode::Rename => "rename",
                     _ => "copy",
                 };
-                let delete_source = matches!(req.mode, Mode::Move | Mode::Rename);
-                ctx.update(|j| j.status = Status::Running);
-                copy::run(&ctx, src.clone(), dst.clone(), same_account, delete_source, file_slots, part_slots, entries).await;
+                ctx.update(|j| {
+                    j.status = Status::Running;
+                    j.originals_retained = matches!(req.mode, Mode::Move | Mode::Rename);
+                });
+                copy::run(&ctx, src.clone(), dst.clone(), same_account, file_slots, part_slots, entries).await;
                 if !ctx.canceled() && ctx.snapshot().files_failed == 0 && !markers.is_empty() {
-                    copy::apply_markers(&ctx, &src, &dst, markers).await;
+                    // Older journals stored folder markers separately from file entries.
+                    copy::restore_markers(&ctx, &src, &dst, &req.base_prefix, &req.dst_prefix, markers).await;
                 }
                 let result = check_after(&ctx, &dst.client, &dst.bucket, &req.dst_prefix, expects).await;
                 finish(&ctx, result, verb);
@@ -667,6 +700,8 @@ fn new_job(mode: Mode, label: String, acc: &crate::accounts::Account, bucket: St
         resumable: false,
         verify: false,
         verified: None,
+        replace_existing: false,
+        originals_retained: false,
     }
 }
 
@@ -678,6 +713,7 @@ fn register(transfers: &Transfers, job: &Job) -> Arc<JobCtx> {
         paused: AtomicBool::new(false),
         dirty: AtomicBool::new(true),
         unsaved: AtomicBool::new(false),
+        resume_lock: Default::default(),
         journal: Some(transfers.journal.clone()),
     });
     transfers.jobs.lock().unwrap().push(ctx.clone());
@@ -966,6 +1002,16 @@ pub struct CopyRequest {
     pub src_external: Option<Box<crate::s3_source::SourceInfo>>,
 }
 
+impl CopyRequest {
+    fn check_target(&self, source_storage: &str, target_storage: &str) -> AppResult<()> {
+        if self.src_external.is_some() || self.mode == Mode::Rename {
+            return Ok(());
+        }
+        let same_bucket = source_storage == target_storage && self.src_bucket == self.dst_bucket;
+        copy::check_target(same_bucket, &self.base_prefix, &self.selections, &self.dst_prefix)
+    }
+}
+
 /// List what a copy or move would transfer and which destination keys already exist.
 #[tauri::command]
 pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: CopyRequest) -> AppResult<PlanSummary> {
@@ -980,16 +1026,17 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
     if req.src_external.is_some() && req.mode != Mode::Copy {
         return Err(AppError::Invalid("Another service can only be copied from".into()));
     }
-    let same_account = req.src_external.is_none() && req.src_account_id == req.dst_account_id;
-    let same_bucket = same_account && req.src_bucket == req.dst_bucket;
-    copy::check_target(same_bucket, &req.base_prefix, &req.selections, &req.dst_prefix)?;
-
-    let src = match &req.src_external {
-        Some(info) => crate::s3_source::client(&app, info)?,
-        None => account_client(app.clone(), req.src_account_id.clone()).await?.1,
+    let (dst_account, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
+    let (same_account, src) = match &req.src_external {
+        Some(info) => (false, crate::s3_source::client(&app, info)?),
+        None => {
+            let (account, client) = account_client(app.clone(), req.src_account_id.clone()).await?;
+            req.check_target(&account.account_id, &dst_account.account_id)?;
+            (account.id == dst_account.id, client)
+        }
     };
-    let (_, dst) = account_client(app.clone(), req.dst_account_id.clone()).await?;
-    let listing = copy::enumerate(&src, &req.src_bucket, &req.base_prefix, &req.selections, &req.dst_prefix).await?;
+    let mut listing = copy::enumerate(&src, &req.src_bucket, &req.base_prefix, &req.selections, &req.dst_prefix).await?;
+    listing.entries.append(&mut listing.markers);
     let wanted: HashSet<&str> = listing.entries.iter().map(|e| e.dst_key.as_str()).collect();
     let existing =
         upload::existing_keys(&dst, &req.dst_bucket, &wanted, &listing.folder_prefixes, &listing.file_keys).await?;
@@ -1009,10 +1056,7 @@ pub async fn plan_copy(app: AppHandle, transfers: State<'_, Transfers>, req: Cop
             label: req.label.clone(),
             existing,
             work: Spec::Copy {
-                markers: copy::Markers {
-                    create: Vec::new(),
-                    delete: if req.mode == Mode::Move { listing.markers } else { Vec::new() },
-                },
+                markers: Default::default(),
                 req,
                 entries: listing.entries,
             },
@@ -1117,7 +1161,7 @@ pub async fn start_plan(
             Spec::ServerUpload { req, .. } => req.mode == Mode::Copy,
             _ => false,
         };
-    start(&app, &transfers, spec, plan.label, total, total - kept, verify).await
+    start(&app, &transfers, spec, plan.label, total, total - kept, verify, replace).await
 }
 
 /// List what a delete would remove. Folders are listed (Class A); the deletes themselves are free.
@@ -1141,7 +1185,7 @@ pub async fn plan_delete(
         listing.entries.iter().map(|e| delete::DelEntry { key: e.src_key.clone(), size: e.size }).collect();
     let summary = summarize(entries.iter().map(|e| (e.key.as_str(), e.size)), &HashSet::new(), &base_prefix, &[]);
     // Markers go last, so a folder only disappears once its files are gone.
-    entries.extend(listing.markers.into_iter().map(|key| delete::DelEntry { key, size: 0 }));
+    entries.extend(listing.markers.into_iter().map(|e| delete::DelEntry { key: e.src_key, size: e.size }));
     if entries.is_empty() {
         return Err(AppError::Invalid("Nothing to delete. The items may already be gone; reload the folder".into()));
     }
@@ -1217,7 +1261,7 @@ pub async fn plan_empty_bucket(
     let mut entries: Vec<delete::DelEntry> =
         listing.entries.iter().map(|e| delete::DelEntry { key: e.src_key.clone(), size: e.size }).collect();
     let summary = summarize(entries.iter().map(|e| (e.key.as_str(), e.size)), &HashSet::new(), "", &[]);
-    entries.extend(listing.markers.into_iter().map(|key| delete::DelEntry { key, size: 0 }));
+    entries.extend(listing.markers.into_iter().map(|e| delete::DelEntry { key: e.src_key, size: e.size }));
     if entries.is_empty() && !delete_bucket {
         return Err(AppError::Invalid(format!("{bucket} is already empty")));
     }
@@ -1235,7 +1279,7 @@ pub async fn plan_empty_bucket(
 }
 
 /// Rename a file or folder inside its folder. R2 has no rename, so this copies inside
-/// R2 and deletes the originals, like a move. Refuses when the new name is taken.
+/// R2 and retains the originals for review. Refuses when the new name is taken.
 #[tauri::command]
 pub async fn plan_rename(
     app: AppHandle,
@@ -1281,6 +1325,7 @@ pub async fn plan_rename(
 
     let sel = vec![key.clone()];
     let mut listing = copy::enumerate(&client, &bucket, parent, &sel, parent).await?;
+    listing.entries.append(&mut listing.markers);
     for e in &mut listing.entries {
         e.dst_key = copy::renamed(parent, &key, &new_name, &e.src_key);
         if e.dst_key.len() > upload::MAX_KEY {
@@ -1290,10 +1335,6 @@ pub async fn plan_rename(
     if listing.entries.is_empty() && listing.markers.is_empty() {
         return Err(AppError::Invalid("Nothing to rename. It may already be gone; reload the folder".into()));
     }
-    let markers = copy::Markers {
-        create: listing.markers.iter().map(|m| copy::renamed(parent, &key, &new_name, m)).collect(),
-        delete: listing.markers,
-    };
     let summary = summarize(listing.entries.iter().map(|e| (e.dst_key.as_str(), e.size)), &HashSet::new(), parent, &[]);
     let req = CopyRequest {
         mode: Mode::Rename,
@@ -1316,7 +1357,7 @@ pub async fn plan_rename(
             work: Spec::Copy {
                 req,
                 entries: listing.entries,
-                markers,
+                markers: Default::default(),
             },
         },
     );
@@ -1341,9 +1382,9 @@ fn find_job(transfers: &Transfers, id: &str) -> Option<Arc<JobCtx>> {
 #[tauri::command]
 pub fn cancel_transfer(transfers: State<'_, Transfers>, id: String) {
     if let Some(c) = find_job(&transfers, &id) {
-        c.paused.store(false, Ordering::Relaxed);
-        c.cancel.store(true, Ordering::Relaxed);
         c.update(|j| {
+            c.paused.store(false, Ordering::Relaxed);
+            c.cancel.store(true, Ordering::Relaxed);
             // Nothing runs for these, so nothing else will mark them.
             if matches!(j.status, Status::Queued | Status::Paused) {
                 j.status = Status::Canceled;
@@ -1358,14 +1399,10 @@ pub fn cancel_transfer(transfers: State<'_, Transfers>, id: String) {
 #[tauri::command]
 pub fn pause_transfer(transfers: State<'_, Transfers>, id: String) {
     if let Some(c) = find_job(&transfers, &id) {
-        if !c.snapshot().resumable || c.snapshot().status.finished() {
-            return;
-        }
-        c.paused.store(true, Ordering::Relaxed);
-        c.cancel.store(true, Ordering::Relaxed);
-        c.update(|j| {
-            if j.status == Status::Queued {
-                j.status = Status::Paused;
+        c.update(|job| {
+            if job.resumable && !job.status.finished() && job.status != Status::Paused {
+                c.paused.store(true, Ordering::Relaxed);
+                c.cancel.store(true, Ordering::Relaxed);
             }
         });
         c.persist();
@@ -1378,28 +1415,19 @@ pub fn pause_transfer(transfers: State<'_, Transfers>, id: String) {
 #[tauri::command]
 pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id: String) -> AppResult<Job> {
     let c = find_job(&transfers, &id).ok_or(AppError::NotFound)?;
+    let _resume = c.resume_lock.try_lock().map_err(|_| AppError::Invalid("Transfer is already resuming".into()))?;
     let job = c.snapshot();
     let running = c.canceled() && !job.status.finished() && job.status != Status::Paused;
     if !job.resumable || running || !matches!(job.status, Status::Paused | Status::Error) {
         return Err(AppError::Invalid("This transfer can't be resumed".into()));
     }
-    let (spec, done) = {
-        let app = app.clone();
-        let id = id.clone();
-        tokio::task::spawn_blocking(move || {
-            let state = app.state::<crate::accounts::AppState>();
-            let conn = state.db.lock().unwrap();
-            Ok::<_, AppError>((journal::load_spec(&conn, &id)?, journal::load_done(&conn, &id)?))
-        })
-        .await
-        .map_err(|e| AppError::Other(e.to_string()))??
-    };
+    let (reply, read) = tokio::sync::oneshot::channel();
+    transfers.journal.send(Msg::ReadForResume(id, reply))
+        .map_err(|_| AppError::Other("Transfer journal is unavailable".into()))?;
+    let (spec, done) = read.await.map_err(|_| AppError::Other("Transfer journal read failed".into()))??;
     let spec = spec.ok_or_else(|| AppError::Invalid("This transfer can't be resumed".into()))?;
     if matches!(spec, Spec::ServerDownload { .. }) {
-        c.cancel.store(false, Ordering::Relaxed);
-        c.paused.store(false, Ordering::Relaxed);
-        c.update(|j| {
-            j.status = Status::Queued;
+        c.begin_resume(job.status, |j| {
             j.error = None;
             j.failures.clear();
             j.files_failed = 0;
@@ -1410,7 +1438,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
             j.bytes_done = 0;
             j.bytes_total = 0;
             j.bytes_skipped = 0;
-        });
+        })?;
         c.persist();
         launch_server(&app, &transfers, c.clone(), spec);
         return Ok(c.snapshot());
@@ -1428,10 +1456,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
         Spec::ServerUpload { entries, .. } => done_of(entries.iter().map(|e| (&e.path, e.size)), &done),
     };
     let download = matches!(spec, Spec::Download { .. });
-    c.cancel.store(false, Ordering::Relaxed);
-    c.paused.store(false, Ordering::Relaxed);
-    c.update(|j| {
-        j.status = Status::Queued;
+    c.begin_resume(job.status, |j| {
         j.error = None;
         j.failures.clear();
         j.files_failed = 0;
@@ -1445,7 +1470,7 @@ pub async fn resume_transfer(app: AppHandle, transfers: State<'_, Transfers>, id
             j.bytes_total = 0;
             j.bytes_skipped = 0;
         }
-    });
+    })?;
     c.persist();
     launch(&app, &transfers, c.clone(), spec, r, done);
     Ok(c.snapshot())
@@ -1467,4 +1492,37 @@ pub fn clear_transfers(transfers: State<'_, Transfers>) {
         !finished
     });
     let _ = transfers.journal.send(Msg::Remove(removed));
+}
+
+#[cfg(test)]
+mod attempt_tests {
+    use super::*;
+
+    #[test]
+    fn profiles_sharing_storage_cannot_move_onto_the_same_key() {
+        let req = CopyRequest { mode: Mode::Move, src_account_id: "profile-a".into(),
+            dst_account_id: "profile-b".into(), src_bucket: "archive".into(), dst_bucket: "archive".into(),
+            base_prefix: String::new(), dst_prefix: String::new(), selections: vec!["item".into()],
+            label: String::new(), src_external: None };
+        assert!(req.check_target("storage-a", "storage-a").is_err());
+        assert!(req.check_target("storage-a", "storage-b").is_ok());
+    }
+
+    #[tokio::test]
+    async fn queued_pause_waits_for_worker_acknowledgement() {
+        let c = testkit::ctx();
+        c.update(|j| j.status = Status::Queued);
+        let slots = Arc::new(Semaphore::new(0));
+        let worker = c.clone();
+        let task = tokio::spawn(async move {
+            assert!(download::until_canceled(&worker, slots.acquire_owned()).await.is_none());
+            finish(&worker, Ok(()), "transfer");
+        });
+        c.paused.store(true, Ordering::Relaxed);
+        c.cancel.store(true, Ordering::Relaxed);
+        assert!(c.begin_resume(Status::Paused, |_| {}).is_err());
+        task.await.unwrap();
+        c.begin_resume(Status::Paused, |_| {}).unwrap();
+        assert!(c.begin_resume(Status::Paused, |_| {}).is_err());
+    }
 }

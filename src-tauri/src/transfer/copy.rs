@@ -4,7 +4,7 @@
 //! 5 GiB), so no bytes travel through this machine. Between accounts S3 has no shared
 //! credentials, so the object streams through the app: GET from the source, PUT or
 //! multipart to the destination. A dropped GET resumes with a ranged request pinned to
-//! the same version (If-Match). A move deletes each original only after its copy succeeded.
+//! the same version (If-Match). R2 has no atomic conditional delete, so original objects are retained.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -49,7 +49,7 @@ pub struct Listing {
     /// Destination keys of selected single objects (checked with HEAD).
     pub file_keys: Vec<String>,
     /// Empty "folder/" marker objects found under selected folders (source keys).
-    pub markers: Vec<String>,
+    pub markers: Vec<CopyEntry>,
 }
 
 /// Folder markers to fix up after a move or rename: without this an empty marker
@@ -68,22 +68,18 @@ impl Markers {
     }
 }
 
-/// Create and delete folder markers. Runs only after every file was moved.
-pub async fn apply_markers(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, markers: Markers) {
-    for key in markers.create {
-        let put = with_retry(ctx, || {
-            let put = dst.client.put_object().bucket(&dst.bucket).key(&key);
-            call(ctx, put.content_md5(md5_b64(b"")).body(ByteStream::from_static(b"")).send())
-        })
-        .await;
-        if let Err(Fail::Retryable(m) | Fail::Fatal(m)) = put {
-            ctx.fail(format!("{key}: {m}"));
-            return; // keep the old marker so the folder doesn't vanish
-        }
-    }
-    for key in markers.delete {
-        let del = with_retry(ctx, || call(ctx, src.client.delete_object().bucket(&src.bucket).key(&key).send())).await;
-        if let Err(Fail::Retryable(m) | Fail::Fatal(m)) = del {
+/// Recover folder-marker mappings saved by older versions without removing sources.
+pub async fn restore_markers(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, base: &str, prefix: &str, markers: Markers) {
+    for (i, key) in markers.delete.iter().enumerate() {
+        let target = markers.create.get(i).cloned().or_else(|| key.strip_prefix(base).map(|tail| format!("{prefix}{tail}")));
+        let Some(target) = target.filter(|k| !k.is_empty()) else { continue };
+        let head = match src.client.head_object().bucket(&src.bucket).key(key).send().await {
+            Ok(h) => h,
+            Err(e) => { ctx.fail(format!("{key}: {}", classify(&e).message)); continue; }
+        };
+        let entry = CopyEntry { src_key: key.clone(), dst_key: target, size: head.content_length().unwrap_or(0) as u64,
+            etag: head.e_tag().map(|t| t.trim_matches('"').to_owned()) };
+        if let Err(Fail::Fatal(m) | Fail::Retryable(m)) = stream_copy(ctx, src, dst, &Arc::new(Semaphore::new(1)), &entry).await {
             ctx.fail(format!("{key}: {m}"));
         }
     }
@@ -113,16 +109,14 @@ pub fn renamed(parent: &str, sel: &str, new_name: &str, key: &str) -> String {
 
 impl Listing {
     fn push(&mut self, src_key: &str, size: i64, etag: Option<&str>, base: &str, dst_prefix: &str) {
-        if src_key.ends_with('/') {
-            self.markers.push(src_key.to_string()); // folder marker, no content
-            return;
-        }
         let dst_key = format!("{dst_prefix}{}", &src_key[base.len()..]);
+        if dst_key.is_empty() { return; } // The destination bucket root needs no marker.
         if dst_key.len() > MAX_KEY {
             self.rejected.push(format!("{src_key}: the new name would be too long for R2"));
             return;
         }
-        self.entries.push(CopyEntry {
+        let entries = if src_key.ends_with('/') { &mut self.markers } else { &mut self.entries };
+        entries.push(CopyEntry {
             src_key: src_key.to_string(),
             dst_key,
             size: size.max(0) as u64,
@@ -190,7 +184,7 @@ pub struct Side {
     pub bucket: String,
 }
 
-/// Copy (and with `delete_source`, move) every entry. `same_account` means the source
+/// Copy every entry. `same_account` means the source
 /// and destination use the same credentials, so R2 can copy server-side.
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
@@ -198,7 +192,6 @@ pub async fn run(
     src: Arc<Side>,
     dst: Arc<Side>,
     same_account: bool,
-    delete_source: bool,
     file_slots: Arc<Semaphore>,
     part_slots: Arc<Semaphore>,
     entries: Vec<CopyEntry>,
@@ -224,16 +217,6 @@ pub async fn run(
                 Ok(()) => {}
                 Err(Fail::Canceled) => return,
                 Err(Fail::Retryable(m) | Fail::Fatal(m)) => return ctx.fail(format!("{}: {m}", e.src_key)),
-            }
-            if delete_source {
-                // Not canceled midway: the copy exists, so finish the move.
-                let deleted = with_retry(&ctx, || {
-                    call(&ctx, src.client.delete_object().bucket(&src.bucket).key(&e.src_key).send())
-                })
-                .await;
-                if let Err(Fail::Retryable(m) | Fail::Fatal(m)) = deleted {
-                    return ctx.fail(format!("{}: copied, but the original could not be deleted: {m}", e.src_key));
-                }
             }
             ctx.update(|j| j.files_done += 1);
             ctx.item_done(&e.src_key);
@@ -271,6 +254,15 @@ async fn server_copy(ctx: &Arc<JobCtx>, src: &Side, dst: &Side, e: &CopyEntry) -
                     .key(&e.dst_key)
                     .copy_source(&source)
                     .set_copy_source_if_match(quoted(&e.etag))
+                    .customize()
+                    .mutate_request({
+                        let protected = ctx.destination_condition().is_some();
+                        move |request| {
+                            if protected {
+                                request.headers_mut().insert("cf-copy-destination-if-none-match", "*");
+                            }
+                        }
+                    })
                     .send(),
             )
         })
@@ -389,6 +381,7 @@ async fn finish_multipart(
                 ctx,
                 dst.client
                     .complete_multipart_upload()
+                    .set_if_none_match(ctx.destination_condition())
                     .bucket(&dst.bucket)
                     .key(key)
                     .upload_id(upload_id)
@@ -513,6 +506,12 @@ async fn stream_copy(
     if e.size <= PART_SIZE {
         let _permit = part_slots.clone().acquire_owned().await.map_err(|_| Fail::Canceled)?;
         // `read` opens the GET itself and retries or resumes it on connection errors.
+        if e.size == 0 {
+            // read(0) does not open a GET. Validate the source and preserve its headers.
+            let out = with_retry(ctx, || call(ctx, src.client.get_object().bucket(&src.bucket)
+                .key(&e.src_key).set_if_match(quoted(&e.etag)).send())).await?;
+            reader.headers = Some(headers_from!(&out));
+        }
         let data = reader.read(e.size).await?;
         let md5 = md5_b64(&data);
         let headers = reader.headers.clone().unwrap_or_default();
@@ -520,6 +519,7 @@ async fn stream_copy(
             call(
                 ctx,
                 with_headers!(dst.client.put_object().bucket(&dst.bucket).key(&e.dst_key), &headers)
+                    .set_if_none_match(ctx.destination_condition())
                     .content_length(e.size as i64)
                     .content_md5(&md5)
                     .body(ByteStream::from(data.clone()))
@@ -675,7 +675,7 @@ mod tests {
         let src = Arc::new(Side { client: client.clone(), bucket: "src".into() });
         let dst = Arc::new(Side { client, bucket: "dst".into() });
         let c = ctx();
-        run(&c, src, dst, false, true, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), entries).await;
+        run(&c, src, dst, false, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), entries).await;
 
         let job = c.snapshot();
         assert_eq!(job.failures, Vec::<String>::new());
@@ -687,8 +687,8 @@ mod tests {
         assert!(s.uploads.is_empty());
         assert_eq!(s.objects.get("dst/archive/photos/a b.jpg").map(Vec::as_slice), Some(&b"tiny"[..]));
         assert!(s.objects.get("dst/archive/photos/big.bin") == Some(&big), "streamed copy differs");
-        assert!(!s.objects.contains_key("src/photos/big.bin"), "move left the original");
-        assert!(!s.objects.contains_key("src/photos/a b.jpg"), "move left the original");
+        assert!(s.objects.contains_key("src/photos/big.bin"));
+        assert!(s.objects.contains_key("src/photos/a b.jpg"));
     }
 
     #[tokio::test]
@@ -709,7 +709,7 @@ mod tests {
         let src = Arc::new(Side { client: client.clone(), bucket: "src".into() });
         let dst = Arc::new(Side { client: client.clone(), bucket: "dst".into() });
         let c = ctx();
-        run(&c, src.clone(), dst.clone(), false, false, Arc::new(Semaphore::new(2)), Arc::new(Semaphore::new(2)), vec![entry("a.css", "a.css", b"body{}")]).await;
+        run(&c, src.clone(), dst.clone(), false, Arc::new(Semaphore::new(2)), Arc::new(Semaphore::new(2)), vec![entry("a.css", "a.css", b"body{}")]).await;
         assert_eq!(c.snapshot().failures, Vec::<String>::new());
         assert_eq!(state.lock().unwrap().headers["dst/a.css"], h);
 
@@ -720,11 +720,35 @@ mod tests {
             metadata: [("owner".to_string(), "bo".to_string())].into(),
             ..Default::default()
         };
+        c.update(|j| j.mode = super::super::Mode::Metadata);
         let tag = quoted(&entry("a.css", "a.css", b"body{}").etag);
         assert!(multipart_copy(&c, &src, "a.css", &src, "a.css", 6, tag, &new).await.is_ok());
         let s = state.lock().unwrap();
         assert_eq!(s.objects["src/a.css"], b"body{}");
         assert_eq!(s.headers["src/a.css"], vec![("content-type".into(), "text/plain".into()), ("x-amz-meta-owner".into(), "bo".into())]);
+    }
+
+    #[tokio::test]
+    async fn late_conflicts_preserve_destination_and_abort_multipart() {
+        let (client, state) = fake_s3().await;
+        let src = Arc::new(Side { client: client.clone(), bucket: "src".into() });
+        let dst = Arc::new(Side { client, bucket: "dst".into() });
+        for (server_side, size) in [(true, 3), (false, 3), (false, PART_SIZE + 1)] {
+            let content = vec![7; size as usize];
+            let item = entry("item", "item", &content);
+            {
+                let mut s = state.lock().unwrap();
+                s.objects.insert("src/item".into(), content);
+                s.objects.insert("dst/item".into(), b"new arrival".to_vec());
+            }
+            let c = ctx();
+            run(&c, src.clone(), dst.clone(), server_side, Arc::new(Semaphore::new(1)),
+                Arc::new(Semaphore::new(2)), vec![item]).await;
+            assert_eq!(c.snapshot().files_failed, 1);
+            let s = state.lock().unwrap();
+            assert_eq!(s.objects["dst/item"], b"new arrival");
+            assert!(s.uploads.is_empty());
+        }
     }
 
     #[tokio::test]
@@ -734,7 +758,7 @@ mod tests {
         let side = Arc::new(Side { client, bucket: "b".into() });
         let c = ctx();
         let e = vec![entry("docs/r.pdf", "backup/docs/r.pdf", b"%PDF")];
-        run(&c, side.clone(), side, true, false, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), e).await;
+        run(&c, side.clone(), side, true, Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)), e).await;
         assert_eq!(c.snapshot().failures, Vec::<String>::new());
         let s = state.lock().unwrap();
         assert_eq!(s.objects.get("b/backup/docs/r.pdf").map(Vec::as_slice), Some(&b"%PDF"[..]));
@@ -753,24 +777,19 @@ mod tests {
         }
         let sel = vec!["p/old/".to_string()];
         let mut listing = enumerate(&client, "b", "p/", &sel, "p/").await.unwrap();
+        listing.entries.append(&mut listing.markers);
         for e in &mut listing.entries {
             e.dst_key = renamed("p/", "p/old/", "new", &e.src_key);
         }
-        assert_eq!(listing.markers, vec!["p/old/".to_string()]);
-        let markers = Markers {
-            create: listing.markers.iter().map(|m| renamed("p/", "p/old/", "new", m)).collect(),
-            delete: listing.markers.clone(),
-        };
         let side = Arc::new(Side { client, bucket: "b".into() });
         let c = ctx();
         let (s6, s8) = (Arc::new(Semaphore::new(6)), Arc::new(Semaphore::new(8)));
-        run(&c, side.clone(), side.clone(), true, true, s6, s8, listing.entries).await;
-        apply_markers(&c, &side, &side, markers).await;
+        run(&c, side.clone(), side.clone(), true, s6, s8, listing.entries).await;
         assert_eq!(c.snapshot().failures, Vec::<String>::new());
         let s = state.lock().unwrap();
         let mut keys: Vec<&str> = s.objects.keys().map(String::as_str).collect();
         keys.sort();
-        assert_eq!(keys, vec!["b/p/new/", "b/p/new/a.txt", "b/p/new/sub/c.txt", "b/p/older/keep.txt"]);
+        assert_eq!(keys, vec!["b/p/new/", "b/p/new/a.txt", "b/p/new/sub/c.txt", "b/p/old/", "b/p/old/a.txt", "b/p/old/sub/c.txt", "b/p/older/keep.txt"]);
     }
 
     #[test]

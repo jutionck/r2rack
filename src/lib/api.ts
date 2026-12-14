@@ -231,6 +231,7 @@ export interface Job {
   verify: boolean;
   /** Files the last check confirmed at the destination. */
   verified: number | null;
+  originalsRetained: boolean;
 }
 
 export interface Target {

@@ -106,7 +106,7 @@ chmod +x r2rack_&lt;version&gt;_amd64.AppImage
 <table><thead><tr><th>What you want to do</th><th>Permission</th></tr></thead><tbody><tr><td>Browse and download</td><td><strong>Admin Read</strong></td></tr><tr><td>Everything, including uploads, new buckets and bucket settings</td><td><strong>Admin Read &amp; Write</strong></td></tr><tr><td>Work in some buckets only</td><td><strong>Object Read</strong> or <strong>Object Read &amp; Write</strong>, applied to those buckets</td></tr></tbody></table>
 <p>After you create it, Cloudflare shows the <strong>Access Key ID</strong> and the <strong>Secret Access Key</strong> once. Keep the page open until you&#x27;ve added the account in r2rack.</p>
 <ul>
-<li>Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so it needs write access there too.</li>
+<li>Copy and move need read access on the source and write access on the destination. R2 moves retain the source objects for manual review and deletion.</li>
 <li>Rename, delete and editing metadata need write access.</li>
 <li>A token limited to some buckets can&#x27;t list buckets. Enter their names when you add the account (next step).</li>
 </ul>
@@ -138,7 +138,7 @@ chmod +x r2rack_&lt;version&gt;_amd64.AppImage
 <li>Listing a folder is a billed Class A operation, so r2rack never refreshes listings by itself. It reloads only when you click refresh.</li>
 <li>Uploads and copies are Class A operations, and downloads and previews are Class B.</li>
 <li>Deletes are free.</li>
-<li>A rename is a copy plus a delete inside R2: one Class A operation per file renamed.</li>
+<li>Renaming an R2 object copies it to the new key. Review the copy before deleting the original.</li>
 <li>Editing metadata copies each changed file onto itself: one Class A operation per file. Files that already match are skipped.</li>
 <li>The Migrate page shows the estimated requests before anything is copied.</li>
 </ul>
