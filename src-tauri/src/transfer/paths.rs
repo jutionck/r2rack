@@ -4,6 +4,9 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::io;
+use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+use cap_std::fs::{Dir, OpenOptions};
 
 /// Device names Windows refuses as file names, with or without an extension.
 const RESERVED: [&str; 22] = [
@@ -83,15 +86,83 @@ pub fn relative(key: &str, base: &str, wrap: Option<&str>) -> Option<Vec<String>
     Some(parts)
 }
 
-pub fn local_path(dest: &Path, parts: &[String]) -> PathBuf {
-    let mut p = dest.to_path_buf();
-    p.extend(parts);
-    p
+/// An opened parent directory and one filename. Keep all operations relative to
+/// this handle, including the final rename if an ancestor is replaced mid-download.
+pub struct Destination {
+    parent: Dir,
+    name: PathBuf,
+}
+
+pub fn open_root(path: &Path) -> io::Result<Dir> {
+    Dir::open_ambient_dir(path, cap_std::ambient_authority())
+}
+
+impl Destination {
+    pub fn selected(path: &Path) -> io::Result<Self> {
+        let name = path.file_name().ok_or_else(|| io::Error::other("Missing filename"))?;
+        Ok(Self { parent: open_root(path.parent().unwrap_or(Path::new(".")))?, name: name.into() })
+    }
+
+    pub fn in_folder(root: &Dir, parts: &[String]) -> io::Result<Self> {
+        let (name, dirs) = parts.split_last().ok_or_else(|| io::Error::other("Missing filename"))?;
+        let mut parent = root.try_clone()?;
+        for segment in dirs {
+            parent = match parent.open_dir_nofollow(segment) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    match parent.create_dir(segment) {
+                        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                        _ => parent.open_dir_nofollow(segment)?,
+                    }
+                }
+                other => other?,
+            };
+            #[cfg(windows)]
+            {
+                use cap_fs_ext::OsMetadataExt;
+                const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+                if parent.dir_metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    return Err(io::Error::other("Download folder contains a reparse point"));
+                }
+            }
+        }
+        Ok(Self { parent, name: name.into() })
+    }
+
+    pub fn existing(&self) -> io::Result<std::fs::File> {
+        self.parent.open_with(&self.name, OpenOptions::new().read(true).follow(FollowSymlinks::No))
+            .map(|f| f.into_std())
+    }
+
+    pub fn create_part(&self) -> io::Result<(PathBuf, tokio::fs::File)> {
+        let part = PathBuf::from(format!(".{}.part", uuid::Uuid::new_v4()));
+        let file = self.parent.open_with(&part, OpenOptions::new().write(true).create_new(true))?;
+        Ok((part, tokio::fs::File::from_std(file.into_std())))
+    }
+
+    pub fn commit(&self, part: &Path) -> io::Result<()> {
+        self.parent.rename(part, &self.parent, &self.name)
+    }
+
+    pub fn discard(&self, part: &Path) {
+        let _ = self.parent.remove_file(part);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_linked_subdirectory() {
+        let path = std::env::temp_dir().join(format!("r2rack-dir-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&path).unwrap();
+        std::os::unix::fs::symlink(".", path.join("alias")).unwrap();
+        let root = open_root(&path).unwrap();
+        assert!(Destination::in_folder(&root, &["alias".into(), "file".into()]).is_err());
+        assert!(Destination::in_folder(&root, &["regular".into(), "file".into()]).is_ok());
+        std::fs::remove_dir_all(path).unwrap();
+    }
 
     #[test]
     fn traversal_is_neutralized() {
@@ -127,7 +198,5 @@ mod tests {
     fn relative_with_base_and_wrap() {
         assert_eq!(relative("photos/2024/a.jpg", "photos/", None).unwrap(), vec!["2024", "a.jpg"]);
         assert_eq!(relative("a.jpg", "", Some("my-bucket")).unwrap(), vec!["my-bucket", "a.jpg"]);
-        let p = local_path(Path::new("/tmp/out"), &relative("x/y.txt", "", None).unwrap());
-        assert!(p.starts_with("/tmp/out"));
     }
 }

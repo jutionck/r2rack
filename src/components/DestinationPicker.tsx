@@ -311,7 +311,7 @@ export default function DestinationPicker({
                 <p className="mt-1">
                   {otherAccount && "Between accounts the data streams through this computer"}
                   {otherAccount && mode === "move" && ". "}
-                  {mode === "move" && "Each original is deleted after its copy succeeds"}
+                  {mode === "move" && "R2 originals stay in place for you to review and delete"}
                 </p>
               )
             )}

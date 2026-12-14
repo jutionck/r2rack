@@ -99,6 +99,8 @@ pub enum Msg {
     /// One item of a job finished (upload/delete key, copy source key).
     Done(String, String),
     Remove(Vec<String>),
+    /// Read behind all queued writes, so an immediate resume sees completed items.
+    ReadForResume(String, tokio::sync::oneshot::Sender<AppResult<(Option<Spec>, HashSet<String>)>>),
     /// Items of a job to do again (they failed the check after copying).
     Undone(String, Vec<String>),
 }
@@ -135,6 +137,9 @@ fn apply(conn: &Connection, msg: Msg) -> AppResult<()> {
             for key in keys {
                 conn.execute("DELETE FROM job_done WHERE job_id = ?1 AND key = ?2", params![id, key])?;
             }
+        }
+        Msg::ReadForResume(id, reply) => {
+            let _ = reply.send(load_spec(conn, &id).and_then(|spec| Ok((spec, load_done(conn, &id)?))));
         }
         Msg::Remove(ids) => {
             for id in ids {

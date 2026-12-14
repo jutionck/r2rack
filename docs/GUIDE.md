@@ -78,7 +78,7 @@ r2rack talks to R2 with an R2 API token, the same kind any S3 tool uses. In the 
 
 After you create it, Cloudflare shows the **Access Key ID** and the **Secret Access Key** once. Keep the page open until you've added the account in r2rack.
 
-- Copy and move need read access on the source and write access on the destination. A move also deletes from the source, so it needs write access there too.
+- Copy and move need read access on the source and write access on the destination. R2 moves retain the source objects for manual review and deletion.
 - Rename, delete and editing metadata need write access.
 - A token limited to some buckets can't list buckets. Enter their names when you add the account (next step).
 
@@ -125,7 +125,7 @@ r2rack has no server and no subscription. Your only costs are R2's own prices, o
 - Listing a folder is a billed Class A operation, so r2rack never refreshes listings by itself. It reloads only when you click refresh.
 - Uploads and copies are Class A operations, and downloads and previews are Class B.
 - Deletes are free.
-- A rename is a copy plus a delete inside R2: one Class A operation per file renamed.
+- Renaming an R2 object copies it to the new key. Review the copy before deleting the original.
 - Editing metadata copies each changed file onto itself: one Class A operation per file. Files that already match are skipped.
 - The Migrate page shows the estimated requests before anything is copied.
 

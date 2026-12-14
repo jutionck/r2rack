@@ -403,6 +403,7 @@ pub(super) async fn put(ctx: &Arc<JobCtx>, client: &Client, part_slots: &Arc<Sem
         call(
             ctx,
             with_headers!(client.put_object().bucket(bucket).key(&item.key), &item.headers)
+                .set_if_none_match(ctx.destination_condition())
                 .content_length(item.size as i64)
                 .content_md5(&md5)
                 .body(ByteStream::from(data.clone()))
@@ -439,6 +440,7 @@ async fn upload_multipart(
                 ctx,
                 client
                     .complete_multipart_upload()
+                    .set_if_none_match(ctx.destination_condition())
                     .bucket(bucket)
                     .key(&item.key)
                     .upload_id(&upload_id)

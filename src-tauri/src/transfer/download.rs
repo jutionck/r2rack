@@ -228,16 +228,13 @@ async fn enumerate(ctx: &JobCtx, client: &Client, req: &DownloadRequest) -> AppR
 }
 
 /// One attempt: stream object to `path` via `path.part`. Progress is rolled back on failure.
-async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, path: &Path) -> Result<(), Fail> {
+async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, path: &paths::Destination) -> Result<(), Fail> {
     let mut out = until_canceled(ctx, client.get_object().bucket(bucket).key(key).send())
         .await
         .ok_or(Fail::Canceled)?
         .map_err(|e| sdk_fail(&e))?;
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(io_fail)?;
-    }
-    let part = part_path(path);
-    let mut file = create_part(&part).await.map_err(io_fail)?;
+    let (part, file) = path.create_part().map_err(io_fail)?;
+    let mut file = BufWriter::with_capacity(WRITE_BUF, file);
     let mut written: i64 = 0;
     let streamed: Result<(), Fail> = async {
         while let Some(chunk) = next_chunk(ctx, &mut out.body).await? {
@@ -250,14 +247,14 @@ async fn fetch_to_file(ctx: &JobCtx, client: &Client, bucket: &str, key: &str, p
     .await;
     drop(file);
     let streamed = match streamed {
-        Ok(()) => tokio::fs::rename(&part, path).await.map_err(io_fail),
+        Ok(()) => path.commit(&part).map_err(io_fail),
         e => e,
     };
     match streamed {
         Ok(()) => Ok(()),
         Err(e) => {
             ctx.add_bytes(-written);
-            let _ = tokio::fs::remove_file(&part).await;
+            path.discard(&part);
             Err(e)
         }
     }
@@ -293,7 +290,8 @@ async fn run_file(
     dest: &Path,
 ) -> AppResult<()> {
     let _permit = file_slots.acquire_owned().await;
-    match with_retry(ctx, || fetch_to_file(ctx, client, bucket, &e.key, dest)).await {
+    let dest = paths::Destination::selected(dest).map_err(io_err)?;
+    match with_retry(ctx, || fetch_to_file(ctx, client, bucket, &e.key, &dest)).await {
         Ok(()) => {
             ctx.update(|j| j.files_done += 1);
             Ok(())
@@ -303,27 +301,20 @@ async fn run_file(
     }
 }
 
-/// True if the local file already matches the object (size + MD5 for simple ETags;
-/// size only for multipart ETags, which can't be recomputed locally).
-async fn already_synced(path: &Path, e: &Entry) -> bool {
-    let Ok(meta) = tokio::fs::metadata(path).await else { return false };
-    if !meta.is_file() || meta.len() != e.size {
+/// Only skip a file when we can verify its contents.
+async fn already_synced(path: &paths::Destination, e: &Entry) -> bool {
+    let Some(tag) = e.etag.clone().filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())) else {
+        return false;
+    };
+    let Ok(file) = path.existing() else { return false };
+    if !file.metadata().is_ok_and(|meta| meta.is_file() && meta.len() == e.size) {
         return false;
     }
-    match e.etag.clone() {
-        Some(tag) if tag.len() == 32 && tag.chars().all(|c| c.is_ascii_hexdigit()) => {
-            let path = path.to_path_buf();
-            tokio::task::spawn_blocking(move || md5_file(&path).is_ok_and(|h| h == tag))
-                .await
-                .unwrap_or(false)
-        }
-        _ => true,
-    }
+    tokio::task::spawn_blocking(move || md5_file(file).is_ok_and(|h| h == tag)).await.unwrap_or(false)
 }
 
-fn md5_file(p: &Path) -> std::io::Result<String> {
+fn md5_file(mut f: std::fs::File) -> std::io::Result<String> {
     use md5::{Digest, Md5};
-    let mut f = std::fs::File::open(p)?;
     let mut h = Md5::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
@@ -344,6 +335,7 @@ async fn run_folder(
     entries: Vec<Entry>,
     dest: &Path,
 ) -> AppResult<()> {
+    let root = paths::open_root(dest).map_err(io_err)?;
     let mut set = JoinSet::new();
     for e in entries {
         if ctx.canceled() {
@@ -351,7 +343,10 @@ async fn run_folder(
         }
         let permit = file_slots.clone().acquire_owned().await;
         let (ctx, client, bucket) = (ctx.clone(), client.clone(), bucket.to_string());
-        let path = paths::local_path(dest, &e.parts);
+        let path = match paths::Destination::in_folder(&root, &e.parts) {
+            Ok(path) => path,
+            Err(err) => { ctx.fail(format!("{}: {err}", e.key)); continue; }
+        };
         set.spawn(async move {
             let _permit = permit;
             if ctx.canceled() {
@@ -514,13 +509,27 @@ fn zip_date(ms: i64) -> ZipDateTime {
 pub(super) mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn multipart_and_missing_etags_require_a_download() {
+        let path = std::env::temp_dir().join(format!("r2rack-sync-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&path, b"hello").unwrap();
+        let target = paths::Destination::selected(&path).unwrap();
+        let mut entry = Entry { key: "a".into(), size: 5, parts: vec![], etag: None, modified: None };
+        assert!(!already_synced(&target, &entry).await);
+        entry.etag = Some("abc-2".into());
+        assert!(!already_synced(&target, &entry).await);
+        entry.etag = Some("5d41402abc4b2a76b9719d911017c592".into());
+        assert!(already_synced(&target, &entry).await);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn md5_matches_known_value() {
         let dir = std::env::temp_dir().join(format!("r2rack-md5-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("hello.txt");
         std::fs::write(&p, b"hello").unwrap();
-        assert_eq!(md5_file(&p).unwrap(), "5d41402abc4b2a76b9719d911017c592");
+        assert_eq!(md5_file(std::fs::File::open(&p).unwrap()).unwrap(), "5d41402abc4b2a76b9719d911017c592");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -587,6 +596,8 @@ pub(super) mod tests {
             resumable: false,
             verify: false,
             verified: None,
+            replace_existing: false,
+            originals_retained: false,
         };
         Arc::new(JobCtx {
             id: "t".into(),
@@ -595,6 +606,7 @@ pub(super) mod tests {
             paused: std::sync::atomic::AtomicBool::new(false),
             dirty: std::sync::atomic::AtomicBool::new(false),
             unsaved: std::sync::atomic::AtomicBool::new(false),
+            resume_lock: Default::default(),
             journal: None,
         })
     }

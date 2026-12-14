@@ -6,7 +6,7 @@ import { count, formatBytes } from "../lib/format";
 
 /**
  * Rename a file or folder in place. R2 has no rename, so r2rack copies inside R2 and
- * deletes the original. A folder with several files asks once more before starting.
+ * retains the original for review. A folder with several files asks once more before starting.
  */
 export default function RenameDialog({
   accountId,
@@ -110,10 +110,10 @@ export default function RenameDialog({
         {plan ? (
           <p className="mt-3 text-sm text-fg-2">
             R2 can't rename a folder directly, so r2rack copies its {count(plan.files, "file")} (
-            {formatBytes(plan.bytes)}) inside R2 and deletes the originals. Each copy is a Class A operation
+            {formatBytes(plan.bytes)}) inside R2. Review the copies before deleting the originals.
           </p>
         ) : (
-          folder && <p className="mt-2 text-xs text-fg-3">Everything inside the folder moves with it</p>
+          <p className="mt-2 text-xs text-fg-3">The original stays in R2 for you to review and delete.</p>
         )}
         {error && (
           <Notice tone="error" className="mt-3">

@@ -1197,7 +1197,7 @@ function ObjectView({
                   {
                     icon: <ArrowRightLeft size={16} />,
                     title: "Move to…",
-                    description: "Copies, then deletes the originals",
+                    description: "Copies to the destination and keeps originals for review",
                     onClick: () => setPicking("move"),
                   },
                   ...(checked.size === 1
@@ -1205,7 +1205,7 @@ function ObjectView({
                         {
                           icon: <PencilLine size={16} />,
                           title: "Rename…",
-                          description: "Copies to the new name inside R2, then deletes the original",
+                          description: "Copies to the new name and keeps the original for review",
                           onClick: () => setRenaming([...checked][0]),
                         },
                       ]
