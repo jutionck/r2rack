@@ -146,4 +146,7 @@ r2rack has no server and no subscription. Your only costs are R2's own prices, o
 ## Next steps
 
 - Let Claude, Codex, Cursor and other AI assistants read your accounts: the [MCP guide](https://r2rack.jutionck.com/mcp).
+- Download a whole bucket or folder at once: [download guide](https://r2rack.jutionck.com/download-r2-bucket).
+- Move your data into R2 from S3, another account, a folder or a server: [migration guide](https://r2rack.jutionck.com/migrate-to-r2).
+- See how r2rack compares with rclone and Cyberduck: [comparison](https://r2rack.jutionck.com/compare).
 - Ask a question in [Discussions](https://github.com/jutionck/r2rack/discussions), or [report a bug](https://github.com/jutionck/r2rack/issues/new/choose).

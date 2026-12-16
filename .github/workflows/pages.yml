@@ -36,3 +36,17 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
+      # Tell IndexNow (Bing, Yandex, Seznam, Naver and others) the public pages changed, so they
+      # are crawled again soon. The key file is site/5822665b8ce7ebf2b0c2c463da36ec04.txt. A failed ping never fails the deploy.
+      - name: Notify IndexNow
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          KEY: 5822665b8ce7ebf2b0c2c463da36ec04
+        run: |
+          urls=$(grep -o '<loc>[^<]*</loc>' site/sitemap.xml | sed 's/<[^>]*>//g' | jq -R . | jq -sc .)
+          body=$(jq -nc --arg key "$KEY" --argjson urls "$urls" \
+            '{host: "r2rack.jutionck.com", key: $key, keyLocation: ("https://r2rack.jutionck.com/" + $key + ".txt"), urlList: $urls}')
+          echo "$body"
+          curl -sS -o /dev/null -w "IndexNow answered HTTP %{http_code}\n" -X POST https://api.indexnow.org/indexnow \
+            -H "Content-Type: application/json; charset=utf-8" -d "$body"

@@ -20,6 +20,9 @@ r2rack is not affiliated with Cloudflare.
 
 - [Get started](https://r2rack.jutionck.com/docs): install, create an R2 API token, add an account, usage analytics, SSH servers, what things cost, troubleshooting
 - [MCP guide for AI assistants](https://r2rack.jutionck.com/mcp): turn on the MCP server, connect a client, tools, limits, privacy
+- [Download a whole R2 bucket or folder](https://r2rack.jutionck.com/download-r2-bucket): as a folder that stays in sync or one ZIP, costs, resuming
+- [Migrate to Cloudflare R2](https://r2rack.jutionck.com/migrate-to-r2): from Amazon S3 and other S3 services, another R2 account, a folder or an SSH server; cost estimate and check
+- [r2rack, rclone and Cyberduck](https://r2rack.jutionck.com/compare): what each is built for and when to use which
 
 ## Download
 

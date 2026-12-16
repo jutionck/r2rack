@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download a whole Cloudflare R2 bucket or folder · r2rack</title>
+  <meta name="description" content="Download a whole Cloudflare R2 bucket, folder or selection at once, as a folder that stays in sync or as one ZIP. What it costs and how big downloads resume.">
+  <meta property="og:title" content="Download a whole R2 bucket or folder">
+  <meta property="og:description" content="The Cloudflare dashboard downloads one file at a time. r2rack downloads a whole bucket, as a folder or one ZIP.">
+  <meta property="og:url" content="https://r2rack.jutionck.com/download-r2-bucket">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="r2rack">
+  <meta property="og:image" content="https://r2rack.jutionck.com/img/browser-dark.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1600">
+  <meta property="og:image:alt" content="r2rack browsing a bucket with folders, files and an image preview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://r2rack.jutionck.com/download-r2-bucket">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <!-- Generated from docs/DOWNLOAD.md by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
+  <nav class="glass">
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
+      <div class="links" id="site-links">
+        <a href="./#features">Features</a>
+        <a href="./#migrate">Migrate</a>
+        <a href="./#ai">AI assistants</a>
+        <a href="./#private">Privacy</a>
+        <a href="docs" aria-current="page">Docs</a>
+        <a href="https://github.com/jutionck/r2rack">GitHub</a>
+        <a class="pill menu-dl" href="./#download">Download</a>
+      </div>
+      <a class="pill sm" href="./#download">Download</a>
+      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-links"><i></i></button>
+    </div>
+  </nav>
+
+  <main id="main">
+    <header class="dark doc-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Docs · Download</p>
+        <h1>Download a whole R2 bucket or folder</h1>
+        <p class="lead">The Cloudflare dashboard downloads one file at a time. r2rack downloads a whole bucket, a folder or any selection in one go: as a folder on your computer that keeps the same structure, or as one ZIP file.</p>
+      </div>
+    </header>
+
+    <div class="light">
+      <div class="wide doc">
+        <aside class="toc">
+          <div class="pages" role="navigation" aria-label="Docs">
+            <p>Docs</p>
+            <a href="docs">Get started</a>
+            <a href="mcp">AI assistants (MCP)</a>
+            <a href="download-r2-bucket" aria-current="page">Download a bucket</a>
+            <a href="migrate-to-r2">Migrate to R2</a>
+            <a href="compare">Compare tools</a>
+          </div>
+          <div class="contents">
+            <p>On this page</p>
+            <a href="#before-you-start">Before you start</a>
+            <a href="#download-a-whole-bucket">Download a whole bucket</a>
+            <a href="#download-a-selection">Download a selection</a>
+            <a href="#folder-or-zip">Folder or ZIP</a>
+            <a href="#large-buckets-and-interruptions">Large buckets and interruptions</a>
+            <a href="#what-it-costs">What it costs</a>
+            <a href="#file-names-on-your-computer">File names on your computer</a>
+            <a href="#next-steps">Next steps</a>
+          </div>
+        </aside>
+        <article class="prose">
+          <h2 id="before-you-start">Before you start</h2>
+<p>You need r2rack and an R2 account added to it. The <a href="https://r2rack.jutionck.com/docs">Get started guide</a> takes about five minutes. For downloads, an R2 API token with <strong>Admin Read</strong> is enough, or <strong>Object Read</strong> on the buckets you want.</p>
+<h2 id="download-a-whole-bucket">Download a whole bucket</h2>
+<ol>
+<li>Open <strong>Browser</strong> and click the bucket in the tree on the left.</li>
+<li>With nothing checked, click <strong>Download bucket</strong> in the toolbar.</li>
+<li>Choose <strong>To folder…</strong> or <strong>As ZIP…</strong>, then pick where it goes.</li>
+</ol>
+<p>The download runs in <strong>Transfers</strong>, so you can keep working. Inside a folder the same button reads <strong>Download folder</strong> and downloads only that folder and everything below it.</p>
+<h2 id="download-a-selection">Download a selection</h2>
+<p>Check the files and folders you want, then click <strong>Download N items</strong> (for example <strong>Download 3 items</strong>). You can also right-click a folder, or several checked items, and choose <strong>Download to folder…</strong> or <strong>Download as ZIP…</strong>. Right-click a single file for <strong>Download…</strong>. A selection is always saved inside one new folder, so it never mixes with files already in the place you picked.</p>
+<h2 id="folder-or-zip">Folder or ZIP</h2>
+<table><thead><tr><th>What</th><th>To folder</th><th>As ZIP</th></tr></thead><tbody><tr><td>Result</td><td>The same folders and files on your disk</td><td>One <code>.zip</code> file</td></tr><tr><td>Running it again</td><td>Skips files that are already there and unchanged</td><td>Builds the whole ZIP again</td></tr><tr><td>Best for</td><td>Backups you update, large buckets, working with the files</td><td>Sending or archiving a set of files</td></tr></tbody></table>
+<p>A folder download compares each file with the one on your disk and skips it when they match, so running the same download later only fetches what&#x27;s new or changed. ZIP files are written as they download, without compression (most bucket content, such as images, video and archives, is already compressed), and work above 4 GB.</p>
+<h2 id="large-buckets-and-interruptions">Large buckets and interruptions</h2>
+<ul>
+<li><strong>Pause and resume.</strong> Pause a download in Transfers and resume it later. If you quit r2rack or the computer restarts, the download comes back paused. A folder download continues with the files that aren&#x27;t done yet; a ZIP starts over.</li>
+<li><strong>Dropped connections.</strong> Each file is retried up to three times. A file is written under a temporary name first and only gets its real name when it&#x27;s complete, so a cut-off download never leaves a half file that looks finished.</li>
+<li><strong>Speed.</strong> r2rack downloads several files at once. Your own connection is usually the limit.</li>
+</ul>
+<h2 id="what-it-costs">What it costs</h2>
+<p>R2 doesn&#x27;t charge for data going out. A download costs R2 operations, on that account&#x27;s own bill and free tier:</p>
+<ul>
+<li><strong>Listing</strong> the bucket or folder: one Class A operation per 1,000 files.</li>
+<li><strong>Each file</strong> read: one Class B operation.</li>
+</ul>
+<p>A bucket with 10,000 files is about 10 Class A and 10,000 Class B operations. r2rack never lists anything by itself in the background; it lists only when you open a folder, refresh or start a download.</p>
+<h2 id="file-names-on-your-computer">File names on your computer</h2>
+<p>Object keys can hold characters that your computer doesn&#x27;t allow in file names. r2rack makes them safe: <code>..</code> in a key can&#x27;t climb out of the folder you picked, characters Windows refuses are replaced, names Windows reserves (such as <code>CON</code>) get a <code>_</code> in front, and two keys that differ only in upper and lower case get separate files on systems that ignore case.</p>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li>Copy the files somewhere else instead: <a href="https://r2rack.jutionck.com/migrate-to-r2">migrate to R2</a> from another bucket, a server or another S3 service.</li>
+<li>Compare r2rack with other tools: <a href="https://r2rack.jutionck.com/compare">r2rack, rclone and Cyberduck</a>.</li>
+</ul>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wide">
+      <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/DOWNLOAD.md">Edit this page on GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // Navbar: flat over the dark hero at the top, a floating glass pill once the page scrolls.
+    (() => {
+      const nav = document.querySelector("nav.glass");
+      const set = () => nav.classList.toggle("floating", scrollY > 8);
+      addEventListener("scroll", set, { passive: true });
+      set();
+    })();
+  </script>
+  <script>
+    // Copy buttons on code examples, and click-to-copy on paths in tables.
+    (() => {
+      const copy = async (text, el, done) => {
+        try { await navigator.clipboard.writeText(text); } catch { return; }
+        const old = el.textContent;
+        el.classList.add("done");
+        if (done) el.textContent = done;
+        setTimeout(() => { el.classList.remove("done"); if (done) el.textContent = old; }, 1500);
+      };
+      document.querySelectorAll(".prose pre").forEach((pre) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "copy";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", "Copy code");
+        b.addEventListener("click", () => copy(pre.querySelector("code")?.innerText.trimEnd() ?? pre.innerText, b, "Copied"));
+        // Wrap it so the button stays put when the code scrolls sideways.
+        const box = document.createElement("div");
+        box.className = "codeblock";
+        pre.before(box);
+        box.append(pre, b);
+      });
+      // Code and tables that scroll sideways (long lines, phones) get a tab stop so the keyboard can scroll them.
+      const tabbable = () => document.querySelectorAll(".prose pre, .prose table").forEach((el, i) => {
+        const scrolls = el.scrollWidth > el.clientWidth + 1;
+        el.toggleAttribute("data-scroll", scrolls);
+        // Named after the section it's in, numbered so every region's name is unique.
+        const section = [...document.querySelectorAll(".prose h2")].filter((h2) => h2.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent ?? "Guide";
+        if (scrolls) { el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", (el.tagName === "PRE" ? "Code " : "Table ") + (i + 1) + ", " + section); }
+        else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+      });
+      tabbable();
+      addEventListener("resize", () => { clearTimeout(tabbable.t); tabbable.t = setTimeout(tabbable, 200); });
+      document.querySelectorAll(".prose td code").forEach((c) => {
+        if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
+        c.classList.add("copyable");
+        c.title = "Click to copy";
+        c.tabIndex = 0;
+        c.setAttribute("role", "button");
+        const go = () => copy(c.textContent, c);
+        c.addEventListener("click", go);
+        c.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+      });
+    })();
+
+    // Mark the section being read in the contents list.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc .contents a")].map((a) => [a.hash.slice(1), a]));
+      const seen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) {
+          links.forEach((a) => a.classList.remove("on"));
+          links.get(e.target.id)?.classList.add("on");
+        }
+      }, { rootMargin: "-80px 0px -70% 0px" });
+      document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
+  <script>
+    // Phone menu: the links open as a full-screen list under the bar.
+    (() => {
+      const nav = document.querySelector("nav"), btn = nav.querySelector(".menu-btn");
+      const set = (open) => {
+        nav.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open);
+        btn.setAttribute("aria-label", open ? "Close menu" : "Menu");
+        document.body.style.overflow = open ? "hidden" : "";
+      };
+      btn.addEventListener("click", () => set(!nav.classList.contains("open")));
+      nav.querySelectorAll(".links a").forEach((a) => a.addEventListener("click", () => set(false)));
+      addEventListener("keydown", (e) => e.key === "Escape" && nav.classList.contains("open") && (set(false), btn.focus()));
+      matchMedia("(min-width: 761px)").addEventListener("change", (e) => e.matches && set(false));
+    })();
+  </script>
+</body>
+</html>

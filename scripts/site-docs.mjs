@@ -31,6 +31,36 @@ const pages = [
     ogTitle: "r2rack for AI assistants (MCP)",
     ogDescription: "Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.",
   },
+  {
+    src: "docs/DOWNLOAD.md",
+    out: "download-r2-bucket",
+    label: "Download a bucket",
+    eyebrow: "Docs · Download",
+    title: "Download a whole Cloudflare R2 bucket or folder · r2rack",
+    description: "Download a whole Cloudflare R2 bucket, folder or selection at once, as a folder that stays in sync or as one ZIP. What it costs and how big downloads resume.",
+    ogTitle: "Download a whole R2 bucket or folder",
+    ogDescription: "The Cloudflare dashboard downloads one file at a time. r2rack downloads a whole bucket, as a folder or one ZIP.",
+  },
+  {
+    src: "docs/MIGRATE.md",
+    out: "migrate-to-r2",
+    label: "Migrate to R2",
+    eyebrow: "Docs · Migrate",
+    title: "Migrate to Cloudflare R2 from S3, a folder or a server · r2rack",
+    description: "Copy into Cloudflare R2 from Amazon S3, MinIO, Wasabi, Backblaze B2, another R2 bucket, a folder or an SSH server, with the cost estimated first and every file checked after.",
+    ogTitle: "Migrate to Cloudflare R2",
+    ogDescription: "From S3, another R2 account, a folder or a server, with the billed requests estimated first and every file checked after.",
+  },
+  {
+    src: "docs/COMPARE.md",
+    out: "compare",
+    label: "Compare tools",
+    eyebrow: "Docs · Compare",
+    title: "r2rack, rclone and Cyberduck for Cloudflare R2 · r2rack",
+    description: "How r2rack, rclone and Cyberduck compare for Cloudflare R2: what each is built for, several accounts, costs, mounting and automation, and when to use which.",
+    ogTitle: "r2rack, rclone and Cyberduck for Cloudflare R2",
+    ogDescription: "What each tool is built for, and when to use which.",
+  },
 ];
 
 for (const p of pages) {

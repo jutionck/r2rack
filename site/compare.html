@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>r2rack, rclone and Cyberduck for Cloudflare R2 · r2rack</title>
+  <meta name="description" content="How r2rack, rclone and Cyberduck compare for Cloudflare R2: what each is built for, several accounts, costs, mounting and automation, and when to use which.">
+  <meta property="og:title" content="r2rack, rclone and Cyberduck for Cloudflare R2">
+  <meta property="og:description" content="What each tool is built for, and when to use which.">
+  <meta property="og:url" content="https://r2rack.jutionck.com/compare">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="r2rack">
+  <meta property="og:image" content="https://r2rack.jutionck.com/img/browser-dark.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1600">
+  <meta property="og:image:alt" content="r2rack browsing a bucket with folders, files and an image preview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://r2rack.jutionck.com/compare">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <!-- Generated from docs/COMPARE.md by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
+  <nav class="glass">
+    <div class="wide">
+      <a class="logo" href="./" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
+      <div class="links" id="site-links">
+        <a href="./#features">Features</a>
+        <a href="./#migrate">Migrate</a>
+        <a href="./#ai">AI assistants</a>
+        <a href="./#private">Privacy</a>
+        <a href="docs" aria-current="page">Docs</a>
+        <a href="https://github.com/jutionck/r2rack">GitHub</a>
+        <a class="pill menu-dl" href="./#download">Download</a>
+      </div>
+      <a class="pill sm" href="./#download">Download</a>
+      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-links"><i></i></button>
+    </div>
+  </nav>
+
+  <main id="main">
+    <header class="dark doc-hero">
+      <div class="wrap center">
+        <p class="eyebrow accent">Docs · Compare</p>
+        <h1>r2rack, rclone and Cyberduck for Cloudflare R2</h1>
+        <p class="lead">rclone, Cyberduck and r2rack can all read and write Cloudflare R2 with an R2 API token. They&#x27;re built for different jobs: rclone for scripts and servers across many storage services, Cyberduck as a general file browser for many protocols, and r2rack as a desktop app for people who manage several R2 accounts. This page helps you pick, and many people use more than one.</p>
+      </div>
+    </header>
+
+    <div class="light">
+      <div class="wide doc">
+        <aside class="toc">
+          <div class="pages" role="navigation" aria-label="Docs">
+            <p>Docs</p>
+            <a href="docs">Get started</a>
+            <a href="mcp">AI assistants (MCP)</a>
+            <a href="download-r2-bucket">Download a bucket</a>
+            <a href="migrate-to-r2">Migrate to R2</a>
+            <a href="compare" aria-current="page">Compare tools</a>
+          </div>
+          <div class="contents">
+            <p>On this page</p>
+            <a href="#short-answer">Short answer</a>
+            <a href="#at-a-glance">At a glance</a>
+            <a href="#where-r2rack-is-different">Where r2rack is different</a>
+            <a href="#where-rclone-or-cyberduck-is-the-better-fit">Where rclone or Cyberduck is the better fit</a>
+            <a href="#using-them-together">Using them together</a>
+            <a href="#next-steps">Next steps</a>
+          </div>
+        </aside>
+        <article class="prose">
+          <h2 id="short-answer">Short answer</h2>
+<ul>
+<li><strong>Pick rclone</strong> to sync or copy on a schedule, on a server or in CI, to mount a bucket as a drive, or to work with dozens of storage services from one tool.</li>
+<li><strong>Pick Cyberduck</strong> for one familiar file browser across FTP, SFTP, WebDAV, S3, R2 and other services, on macOS or Windows.</li>
+<li><strong>Pick r2rack</strong> to see and work across several R2 accounts in one window, with R2&#x27;s costs and per-account free tier in view, on macOS, Windows or Linux.</li>
+</ul>
+<h2 id="at-a-glance">At a glance</h2>
+<table><thead><tr><th>What</th><th>rclone</th><th>Cyberduck</th><th>r2rack</th></tr></thead><tbody><tr><td>Made for</td><td>Many storage services, scripts and servers</td><td>Many protocols and storage services</td><td>Cloudflare R2</td></tr><tr><td>How you use it</td><td>Command line, plus a web GUI (<code>rclone gui</code>)</td><td>Desktop app, plus a command-line tool (<code>duck</code>)</td><td>Desktop app</td></tr><tr><td>Systems</td><td>macOS, Windows, Linux and more</td><td>macOS and Windows (the CLI also on Linux)</td><td>macOS, Windows, Linux</td></tr><tr><td>Several R2 accounts</td><td>One remote per account in its config</td><td>One bookmark per account</td><td>All accounts in one tree</td></tr><tr><td>Mount a bucket as a drive</td><td>Yes</td><td>With Mountain Duck, a separate app</td><td>No</td></tr><tr><td>Scheduled sync</td><td>Yes, with your system&#x27;s scheduler</td><td>Not built in</td><td>No</td></tr><tr><td>Usage per account against the R2 free tier</td><td>Not built in</td><td>Not built in</td><td>Yes, with an analytics token</td></tr><tr><td>Estimate billed R2 requests before copying</td><td>Not built in (a dry run lists the files)</td><td>Not built in</td><td>Yes, on the Migrate page</td></tr><tr><td>Open source</td><td>Yes (MIT)</td><td>Yes (GPL-3.0)</td><td>Yes (MIT)</td></tr></tbody></table>
+<h2 id="where-r2rack-is-different">Where r2rack is different</h2>
+<p>r2rack does fewer things than rclone or Cyberduck, and only for R2. In return:</p>
+<ul>
+<li><strong>Several accounts at once.</strong> Every R2 account you add shows in one tree, each with its own token and color, and you can copy or move between them.</li>
+<li><strong>Costs in view.</strong> Listing is a billed Class A operation on R2, so r2rack never lists in the background. The Migrate page estimates the requests before anything is copied, and the Dashboard shows each account&#x27;s storage and operations against its own free tier.</li>
+<li><strong>R2 bucket settings.</strong> Create, empty and delete buckets, and edit CORS and lifecycle rules, without the Cloudflare dashboard.</li>
+<li><strong>Upload links.</strong> Let someone without an account upload one file into your bucket from their browser.</li>
+<li><strong>Your servers next to your buckets.</strong> Browse a VPS over SSH and copy or move its files into R2.</li>
+<li><strong>AI assistants.</strong> An optional, read-only MCP server lets Claude, Codex, Cursor and others answer questions about your buckets.</li>
+</ul>
+<h2 id="where-rclone-or-cyberduck-is-the-better-fit">Where rclone or Cyberduck is the better fit</h2>
+<ul>
+<li><strong>Automation.</strong> r2rack has no command line and no scheduler. For nightly backups or CI jobs, use rclone.</li>
+<li><strong>Other services.</strong> r2rack works with R2 only (plus servers over SSH and other S3 services as a migration source). For Google Drive, Dropbox, Azure or FTP, use rclone or Cyberduck.</li>
+<li><strong>Mounting.</strong> To open a bucket in Finder or Explorer as a drive, use <code>rclone mount</code> or Mountain Duck.</li>
+</ul>
+<h2 id="using-them-together">Using them together</h2>
+<p>All three use standard R2 API tokens, so you can use the same bucket from each. A common setup is rclone on a server for scheduled backups into R2, and r2rack on your computer to look through those backups, check usage and download what you need.</p>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li><a href="https://r2rack.jutionck.com/docs">Get started with r2rack</a></li>
+<li><a href="https://r2rack.jutionck.com/download-r2-bucket">Download a whole bucket or folder</a></li>
+<li><a href="https://r2rack.jutionck.com/migrate-to-r2">Migrate to R2</a></li>
+</ul>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wide">
+      <span>r2rack is not affiliated with Cloudflare. It's for people who manage several R2 accounts, such as personal, work and client accounts.</span>
+      <span>MIT license · <a href="https://github.com/jutionck/r2rack/blob/main/docs/COMPARE.md">Edit this page on GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // Navbar: flat over the dark hero at the top, a floating glass pill once the page scrolls.
+    (() => {
+      const nav = document.querySelector("nav.glass");
+      const set = () => nav.classList.toggle("floating", scrollY > 8);
+      addEventListener("scroll", set, { passive: true });
+      set();
+    })();
+  </script>
+  <script>
+    // Copy buttons on code examples, and click-to-copy on paths in tables.
+    (() => {
+      const copy = async (text, el, done) => {
+        try { await navigator.clipboard.writeText(text); } catch { return; }
+        const old = el.textContent;
+        el.classList.add("done");
+        if (done) el.textContent = done;
+        setTimeout(() => { el.classList.remove("done"); if (done) el.textContent = old; }, 1500);
+      };
+      document.querySelectorAll(".prose pre").forEach((pre) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "copy";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", "Copy code");
+        b.addEventListener("click", () => copy(pre.querySelector("code")?.innerText.trimEnd() ?? pre.innerText, b, "Copied"));
+        // Wrap it so the button stays put when the code scrolls sideways.
+        const box = document.createElement("div");
+        box.className = "codeblock";
+        pre.before(box);
+        box.append(pre, b);
+      });
+      // Code and tables that scroll sideways (long lines, phones) get a tab stop so the keyboard can scroll them.
+      const tabbable = () => document.querySelectorAll(".prose pre, .prose table").forEach((el, i) => {
+        const scrolls = el.scrollWidth > el.clientWidth + 1;
+        el.toggleAttribute("data-scroll", scrolls);
+        // Named after the section it's in, numbered so every region's name is unique.
+        const section = [...document.querySelectorAll(".prose h2")].filter((h2) => h2.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent ?? "Guide";
+        if (scrolls) { el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", (el.tagName === "PRE" ? "Code " : "Table ") + (i + 1) + ", " + section); }
+        else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+      });
+      tabbable();
+      addEventListener("resize", () => { clearTimeout(tabbable.t); tabbable.t = setTimeout(tabbable, 200); });
+      document.querySelectorAll(".prose td code").forEach((c) => {
+        if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
+        c.classList.add("copyable");
+        c.title = "Click to copy";
+        c.tabIndex = 0;
+        c.setAttribute("role", "button");
+        const go = () => copy(c.textContent, c);
+        c.addEventListener("click", go);
+        c.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()));
+      });
+    })();
+
+    // Mark the section being read in the contents list.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc .contents a")].map((a) => [a.hash.slice(1), a]));
+      const seen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) {
+          links.forEach((a) => a.classList.remove("on"));
+          links.get(e.target.id)?.classList.add("on");
+        }
+      }, { rootMargin: "-80px 0px -70% 0px" });
+      document.querySelectorAll(".prose h2[id]").forEach((h) => seen.observe(h));
+    })();
+  </script>
+  <script>
+    // Phone menu: the links open as a full-screen list under the bar.
+    (() => {
+      const nav = document.querySelector("nav"), btn = nav.querySelector(".menu-btn");
+      const set = (open) => {
+        nav.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open);
+        btn.setAttribute("aria-label", open ? "Close menu" : "Menu");
+        document.body.style.overflow = open ? "hidden" : "";
+      };
+      btn.addEventListener("click", () => set(!nav.classList.contains("open")));
+      nav.querySelectorAll(".links a").forEach((a) => a.addEventListener("click", () => set(false)));
+      addEventListener("keydown", (e) => e.key === "Escape" && nav.classList.contains("open") && (set(false), btn.focus()));
+      matchMedia("(min-width: 761px)").addEventListener("change", (e) => e.matches && set(false));
+    })();
+  </script>
+</body>
+</html>
