@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <!-- Generated from docs/MCP.md by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
   <nav class="glass">
     <div class="wide">
@@ -28,9 +29,9 @@
       <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
-        <a href="mcp" aria-current="page">AI assistants</a>
+        <a href="./#ai">AI assistants</a>
         <a href="./#private">Privacy</a>
-        <a href="docs">Docs</a>
+        <a href="docs" aria-current="page">Docs</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
         <a class="pill menu-dl" href="./#download">Download</a>
       </div>
@@ -39,7 +40,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
     <header class="dark doc-hero">
       <div class="wrap center">
         <p class="eyebrow accent">Docs · MCP</p>
@@ -85,14 +86,14 @@
 <p>Open r2rack, go to <strong>About → AI assistants (MCP)</strong> and click <strong>Turn on</strong>. It is off by default. While it&#x27;s off, every request from an assistant is refused with a message that says how to turn it on.</p>
 <p>The r2rack window doesn&#x27;t need to stay open: the client starts its own r2rack process when it needs one.</p>
 <h2 id="connect-your-client">2. Connect your client</h2>
-<p>Under <strong>Turn off</strong>, r2rack lists the MCP clients it finds on your computer. Click <strong>Connect</strong> next to one:</p>
+<p>Once it&#x27;s on, r2rack lists the MCP clients it finds on your computer. Click <strong>Connect</strong> next to one:</p>
 <table><thead><tr><th>Client</th><th>What Connect changes</th></tr></thead><tbody><tr><td>Claude Code</td><td>Runs <code>claude mcp add --scope user r2rack -- &lt;r2rack&gt; mcp</code></td></tr><tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code> in Claude&#x27;s settings folder</td></tr><tr><td>Codex</td><td><code>~/.codex/config.toml</code>, table <code>[mcp_servers.r2rack]</code></td></tr><tr><td>OpenCode</td><td><code>~/.config/opencode/opencode.json</code>, key <code>mcp</code></td></tr><tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code></td></tr><tr><td>Gemini CLI</td><td><code>~/.gemini/settings.json</code></td></tr><tr><td>Windsurf</td><td><code>~/.codeium/windsurf/mcp_config.json</code></td></tr><tr><td>VS Code</td><td><code>mcp.json</code> in VS Code&#x27;s user settings folder, key <code>servers</code></td></tr></tbody></table>
 <p>Connect only adds or replaces the <code>r2rack</code> entry. Your other servers and settings stay as they were, and the original file is kept once as <code>&lt;file&gt;.r2rack-backup</code>. If a config file contains comments, r2rack doesn&#x27;t touch it and asks you to add the entry by hand.</p>
 <p>Then start a new session in the client (or restart it). The row says what to restart.</p>
 <p><strong>Update</strong> appears when a client points at another copy of r2rack, for example after you moved the app. Release builds also fix this on their own the next time r2rack starts, for every client except Claude Code. <strong>Remove</strong> takes the entry out again.</p>
 <h2 id="set-it-up-by-hand">Set it up by hand</h2>
 <p>Every client needs the same two things: the path to the r2rack executable, and the argument <code>mcp</code>. The About page shows the exact path for your computer under <strong>Set up another client by hand</strong>. Usual locations:</p>
-<table><thead><tr><th>System</th><th>Path</th></tr></thead><tbody><tr><td>macOS</td><td><code>/Applications/r2rack.app/Contents/MacOS/r2rack</code></td></tr><tr><td>Windows</td><td>the <code>r2rack.exe</code> in r2rack&#x27;s install folder</td></tr><tr><td>Linux (<code>.deb</code>, <code>.rpm</code>)</td><td><code>/usr/bin/r2rack</code></td></tr><tr><td>Linux (AppImage)</td><td>the <code>.AppImage</code> file itself</td></tr></tbody></table>
+<table><thead><tr><th>System</th><th>Path</th></tr></thead><tbody><tr><td>macOS</td><td><code>/Applications/r2rack.app/Contents/MacOS/r2rack</code></td></tr><tr><td>Windows</td><td>the <code>r2rack.exe</code> in r2rack&#x27;s install folder</td></tr><tr><td>Linux, .deb or .rpm</td><td><code>/usr/bin/r2rack</code></td></tr><tr><td>Linux, AppImage</td><td>the <code>.AppImage</code> file itself</td></tr></tbody></table>
 <p>In the examples, replace <code>R2RACK</code> with that path.</p>
 <p><strong>Claude Code</strong></p>
 <pre><code class="language-sh">claude mcp add --scope user r2rack -- R2RACK mcp
@@ -207,6 +208,17 @@ printf &#x27;%s\n&#x27; \
         pre.before(box);
         box.append(pre, b);
       });
+      // Code and tables that scroll sideways (long lines, phones) get a tab stop so the keyboard can scroll them.
+      const tabbable = () => document.querySelectorAll(".prose pre, .prose table").forEach((el, i) => {
+        const scrolls = el.scrollWidth > el.clientWidth + 1;
+        el.toggleAttribute("data-scroll", scrolls);
+        // Named after the section it's in, numbered so every region's name is unique.
+        const section = [...document.querySelectorAll(".prose h2")].filter((h2) => h2.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent ?? "Guide";
+        if (scrolls) { el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", (el.tagName === "PRE" ? "Code " : "Table ") + (i + 1) + ", " + section); }
+        else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+      });
+      tabbable();
+      addEventListener("resize", () => { clearTimeout(tabbable.t); tabbable.t = setTimeout(tabbable, 200); });
       document.querySelectorAll(".prose td code").forEach((c) => {
         if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
         c.classList.add("copyable");

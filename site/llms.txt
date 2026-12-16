@@ -23,7 +23,7 @@ r2rack is not affiliated with Cloudflare.
 
 ## Download
 
-- [Latest release](https://github.com/jutionck/r2rack/releases/latest): .dmg (Apple Silicon, Intel), .exe and .msi (Windows), .deb, .rpm and .AppImage (Linux)
+- [Latest release](https://github.com/jutionck/r2rack/releases/latest): .dmg (Apple silicon, Intel), .exe and .msi (Windows), .deb, .rpm and .AppImage (Linux)
 - Homebrew: `brew trust jutionck/tap` then `brew install jutionck/tap/r2rack`
 
 ## Optional

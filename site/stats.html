@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="home.css">
   <style>
     .num { font-variant-numeric: tabular-nums; }
-    nav .meta { margin: 0 0 0 auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+    nav .meta { margin: 0 0 0 auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c7c7cc; }
     nav .meta i { width: 6px; height: 6px; border-radius: 50%; background: #30d158; }
     nav .meta.stale i { background: #ff9f0a; }
 
@@ -35,7 +35,7 @@
     .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; }
     .seg { display: inline-flex; padding: 2px; border-radius: 10px; background: rgb(0 0 0 / .06); }
-    .seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: 500 13px var(--sans); color: var(--fg-2); cursor: pointer; }
+    .seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: 500 13px var(--sans); color: #636366; cursor: pointer; }
     .seg button[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
     .seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
     .seg[hidden] { display: none; }
@@ -96,19 +96,22 @@
       .grid2 { grid-template-columns: 1fr; }
     }
     @media (max-width: 760px) {
-      nav .meta span { display: none; }
       .top { padding: 40px 0 40px; }
       .card { padding: 20px; }
       .kpi { padding: 16px 16px 18px; }
       .chart svg, .empty { height: 220px; }
       .head .controls { width: 100%; }
       td .mini { display: none; }
-      th + th, td + td { padding-left: 10px; }
+      th + th, td + td { padding-left: 8px; }
       table { font-size: 14px; }
+      th { font-size: 12px; }
+      /* The Latest tag goes under the version, so all five columns fit on a phone. */
+      td .tag { display: block; margin: 2px 0 0; line-height: 1.2; }
     }
   </style>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <!-- Unlisted: not linked from the site and kept out of search engines. -->
   <nav>
     <div class="wide">
@@ -117,7 +120,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
     <header class="dark top">
       <div class="wrap">
         <p class="eyebrow accent">Download stats</p>
@@ -164,7 +167,7 @@
           <div class="card">
             <h2>By version</h2>
             <p class="sub">Installers, macOS updates and update checks per release</p>
-            <div class="scroll">
+            <div class="scroll" data-scroll role="region" aria-label="Downloads by version" tabindex="0">
               <table>
                 <thead><tr><th>Version</th><th>Released</th><th>Installers</th><th>Updates</th><th>Checks</th></tr></thead>
                 <tbody id="versions"></tbody>
@@ -299,7 +302,7 @@
 
     function mount(box, svg, pts, aria) {
       box.innerHTML = `<div class="chart">${svg}<div class="tip"></div></div>
-        <details class="table"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>${aria.col}</th><th>${aria.val}</th></tr></thead><tbody>
+        <details class="table"><summary>Show as a table</summary><div class="scroll" data-scroll role="region" aria-label="Chart data" tabindex="0"><table><thead><tr><th>${aria.col}</th><th>${aria.val}</th></tr></thead><tbody>
         ${pts.map((p) => `<tr><td>${esc(p.full || p.label)}</td><td>${num(p.n)}</td></tr>`).join("")}</tbody></table></div></details>`;
       return { wrap: box.querySelector(".chart"), tip: box.querySelector(".tip"), svg: box.querySelector("svg") };
     }

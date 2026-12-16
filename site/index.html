@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>r2rack · Manage many Cloudflare R2 accounts from one desktop app</title>
-  <meta name="description" content="Free, open-source desktop app for Cloudflare R2. Browse and search every account, download whole folders or ZIPs, upload, copy and migrate between accounts, share upload links, see usage, and browse your own servers over SSH and copy from them into R2, without logging in to the dashboard.">
+  <meta name="description" content="Free, open-source desktop app to manage many Cloudflare R2 accounts. Browse, download, upload, copy and migrate files, without the Cloudflare dashboard.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="r2rack">
   <meta property="og:title" content="r2rack">
@@ -46,6 +46,7 @@
   <noscript><style>video.clip { display: none; }</style></noscript>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <nav class="glass">
     <div class="wide">
       <a class="logo" href="#" aria-label="r2rack home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#f6821f"/><rect x="5.5" y="6.5" width="11" height="3" rx="1" fill="#141415"/><rect x="5.5" y="12.5" width="11" height="3" rx="1" fill="#141415" opacity=".55"/></svg>r2rack</a>
@@ -63,7 +64,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
     <header class="dark hero">
       <div class="wrap center">
         <p class="eyebrow">r2rack</p>
@@ -245,7 +246,7 @@
           <div data-os="mac">
             <h3>macOS</h3>
             <div class="files">
-              <a data-asset="_aarch64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Apple Silicon (M1 and later) <span>.dmg</span></a>
+              <a data-asset="_aarch64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Apple silicon (M1 and later) <span>.dmg</span></a>
               <a data-asset="_x64.dmg" href="https://github.com/jutionck/r2rack/releases/latest">Intel <span>.dmg</span></a>
             </div>
             <p class="note">With Homebrew<code>brew trust jutionck/tap<br>brew install jutionck/tap/r2rack</code></p>

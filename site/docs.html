@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <!-- Generated from docs/GUIDE.md by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
   <nav class="glass">
     <div class="wide">
@@ -28,7 +29,7 @@
       <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
-        <a href="mcp">AI assistants</a>
+        <a href="./#ai">AI assistants</a>
         <a href="./#private">Privacy</a>
         <a href="docs" aria-current="page">Docs</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
@@ -39,7 +40,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
     <header class="dark doc-hero">
       <div class="wrap center">
         <p class="eyebrow accent">Docs · Get started</p>
@@ -71,7 +72,7 @@
         <article class="prose">
           <h2 id="install">1. Install</h2>
 <p>Download the installer for your system from the <a href="https://github.com/jutionck/r2rack/releases/latest">Releases page</a>.</p>
-<table><thead><tr><th>System</th><th>File</th></tr></thead><tbody><tr><td>macOS, Apple Silicon (M1 and later)</td><td><code>r2rack_&lt;version&gt;_aarch64.dmg</code></td></tr><tr><td>macOS, Intel</td><td><code>r2rack_&lt;version&gt;_x64.dmg</code></td></tr><tr><td>Windows 10 and 11 (64-bit)</td><td><code>r2rack_&lt;version&gt;_x64-setup.exe</code> or the <code>.msi</code></td></tr><tr><td>Linux, Debian and Ubuntu</td><td><code>r2rack_&lt;version&gt;_amd64.deb</code></td></tr><tr><td>Linux, Fedora and openSUSE</td><td><code>r2rack-&lt;version&gt;-1.x86_64.rpm</code></td></tr><tr><td>Linux, other distributions</td><td><code>r2rack_&lt;version&gt;_amd64.AppImage</code></td></tr></tbody></table>
+<table><thead><tr><th>System</th><th>File</th></tr></thead><tbody><tr><td>macOS, Apple silicon (M1 and later)</td><td><code>r2rack_&lt;version&gt;_aarch64.dmg</code></td></tr><tr><td>macOS, Intel</td><td><code>r2rack_&lt;version&gt;_x64.dmg</code></td></tr><tr><td>Windows 10 and 11 (64-bit)</td><td><code>r2rack_&lt;version&gt;_x64-setup.exe</code> or the <code>.msi</code></td></tr><tr><td>Linux, Debian and Ubuntu</td><td><code>r2rack_&lt;version&gt;_amd64.deb</code></td></tr><tr><td>Linux, Fedora and openSUSE</td><td><code>r2rack-&lt;version&gt;-1.x86_64.rpm</code></td></tr><tr><td>Linux, other distributions</td><td><code>r2rack_&lt;version&gt;_amd64.AppImage</code></td></tr></tbody></table>
 <p>The installers are not code-signed, so macOS and Windows warn the first time you open r2rack. The steps below get past that once.</p>
 <h3>macOS</h3>
 <p>With <a href="https://brew.sh">Homebrew</a>:</p>
@@ -198,6 +199,17 @@ chmod +x r2rack_&lt;version&gt;_amd64.AppImage
         pre.before(box);
         box.append(pre, b);
       });
+      // Code and tables that scroll sideways (long lines, phones) get a tab stop so the keyboard can scroll them.
+      const tabbable = () => document.querySelectorAll(".prose pre, .prose table").forEach((el, i) => {
+        const scrolls = el.scrollWidth > el.clientWidth + 1;
+        el.toggleAttribute("data-scroll", scrolls);
+        // Named after the section it's in, numbered so every region's name is unique.
+        const section = [...document.querySelectorAll(".prose h2")].filter((h2) => h2.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent ?? "Guide";
+        if (scrolls) { el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", (el.tagName === "PRE" ? "Code " : "Table ") + (i + 1) + ", " + section); }
+        else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+      });
+      tabbable();
+      addEventListener("resize", () => { clearTimeout(tabbable.t); tabbable.t = setTimeout(tabbable, 200); });
       document.querySelectorAll(".prose td code").forEach((c) => {
         if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
         c.classList.add("copyable");

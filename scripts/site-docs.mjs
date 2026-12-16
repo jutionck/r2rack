@@ -20,7 +20,6 @@ const pages = [
     description: "Install r2rack, create an R2 API token and add your Cloudflare R2 accounts. Optional usage analytics and SSH servers.",
     ogTitle: "Get started with r2rack",
     ogDescription: "Install the app, pick the right R2 API token and add your accounts in a few minutes.",
-    nav: "docs",
   },
   {
     src: "docs/MCP.md",
@@ -31,7 +30,6 @@ const pages = [
     description: "Let Claude, Codex, Cursor and other MCP clients read your Cloudflare R2 accounts through r2rack. Read-only, opt-in, one-click setup.",
     ogTitle: "r2rack for AI assistants (MCP)",
     ogDescription: "Read-only MCP server for your Cloudflare R2 accounts. Works with Claude, Codex, Cursor and more.",
-    nav: "mcp",
   },
 ];
 
@@ -86,6 +84,7 @@ const page = `<!doctype html>
   <link rel="stylesheet" href="home.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <!-- Generated from ${p.src} by scripts/site-docs.mjs. Edit the Markdown, then run pnpm site:docs. -->
   <nav class="glass">
     <div class="wide">
@@ -93,9 +92,9 @@ const page = `<!doctype html>
       <div class="links" id="site-links">
         <a href="./#features">Features</a>
         <a href="./#migrate">Migrate</a>
-        <a href="mcp"${p.nav === "mcp" ? ' aria-current="page"' : ""}>AI assistants</a>
+        <a href="./#ai">AI assistants</a>
         <a href="./#private">Privacy</a>
-        <a href="docs"${p.nav === "docs" ? ' aria-current="page"' : ""}>Docs</a>
+        <a href="docs" aria-current="page">Docs</a>
         <a href="https://github.com/jutionck/r2rack">GitHub</a>
         <a class="pill menu-dl" href="./#download">Download</a>
       </div>
@@ -104,7 +103,7 @@ const page = `<!doctype html>
     </div>
   </nav>
 
-  <main>
+  <main id="main">
     <header class="dark doc-hero">
       <div class="wrap center">
         <p class="eyebrow accent">${p.eyebrow}</p>
@@ -171,6 +170,17 @@ ${toc.map((t) => `            <a href="#${slug(t)}">${t.replace(/^\d+\.\s*/, "")
         pre.before(box);
         box.append(pre, b);
       });
+      // Code and tables that scroll sideways (long lines, phones) get a tab stop so the keyboard can scroll them.
+      const tabbable = () => document.querySelectorAll(".prose pre, .prose table").forEach((el, i) => {
+        const scrolls = el.scrollWidth > el.clientWidth + 1;
+        el.toggleAttribute("data-scroll", scrolls);
+        // Named after the section it's in, numbered so every region's name is unique.
+        const section = [...document.querySelectorAll(".prose h2")].filter((h2) => h2.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent ?? "Guide";
+        if (scrolls) { el.tabIndex = 0; el.setAttribute("role", "region"); el.setAttribute("aria-label", (el.tagName === "PRE" ? "Code " : "Table ") + (i + 1) + ", " + section); }
+        else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-label"); }
+      });
+      tabbable();
+      addEventListener("resize", () => { clearTimeout(tabbable.t); tabbable.t = setTimeout(tabbable, 200); });
       document.querySelectorAll(".prose td code").forEach((c) => {
         if (!c.textContent.includes("/") && !c.textContent.endsWith(".exe")) return;
         c.classList.add("copyable");

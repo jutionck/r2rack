@@ -29,7 +29,7 @@ The r2rack window doesn't need to stay open: the client starts its own r2rack pr
 
 ## 2. Connect your client
 
-Under **Turn off**, r2rack lists the MCP clients it finds on your computer. Click **Connect** next to one:
+Once it's on, r2rack lists the MCP clients it finds on your computer. Click **Connect** next to one:
 
 | Client | What Connect changes |
 |---|---|
@@ -56,8 +56,8 @@ Every client needs the same two things: the path to the r2rack executable, and t
 |---|---|
 | macOS | `/Applications/r2rack.app/Contents/MacOS/r2rack` |
 | Windows | the `r2rack.exe` in r2rack's install folder |
-| Linux (`.deb`, `.rpm`) | `/usr/bin/r2rack` |
-| Linux (AppImage) | the `.AppImage` file itself |
+| Linux, .deb or .rpm | `/usr/bin/r2rack` |
+| Linux, AppImage | the `.AppImage` file itself |
 
 In the examples, replace `R2RACK` with that path.
 

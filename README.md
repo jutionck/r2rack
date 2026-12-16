@@ -98,7 +98,7 @@ Download the installer for your system from the [Releases page](https://github.c
 
 | System | File |
 |---|---|
-| macOS, Apple Silicon (M1 and later) | `r2rack_<version>_aarch64.dmg` |
+| macOS, Apple silicon (M1 and later) | `r2rack_<version>_aarch64.dmg` |
 | macOS, Intel | `r2rack_<version>_x64.dmg` |
 | Windows 10 and 11 (64-bit) | `r2rack_<version>_x64-setup.exe` or `r2rack_<version>_x64_en-US.msi` |
 | Linux, Debian and Ubuntu | `r2rack_<version>_amd64.deb` |
