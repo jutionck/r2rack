@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
-import { Button, IconButton, Notice, Spinner, inputClass } from "./ui";
+import { Button, DialogActions, IconButton, Notice, Spinner, inputClass } from "./ui";
 import { api, errorMessage, type Job, type MetaChanges, type ObjectMeta, type PlanSummary } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 
@@ -363,14 +363,14 @@ export default function MetadataDialog({
               {error}
             </Notice>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={cancel} disabled={busy}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={busy} disabled={!!loading || !!loadError}>
               {plan ? `Update ${count(plan.files, "file")}` : "Save"}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       </form>
     </div>,

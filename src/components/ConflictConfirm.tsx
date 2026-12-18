@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
-import { Button } from "./ui";
+import { Button, DialogActions } from "./ui";
 import type { PlanSummary } from "../lib/api";
 import { count } from "../lib/format";
 
@@ -69,7 +69,7 @@ export default function ConflictConfirm({
           ))}
           {more > 0 && <li className="text-fg-3">and {count(more, "more file")}</li>}
         </ul>
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
@@ -81,7 +81,7 @@ export default function ConflictConfirm({
           <Button variant="danger" onClick={onReplace} loading={busy}>
             Replace
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </div>,
     document.body,

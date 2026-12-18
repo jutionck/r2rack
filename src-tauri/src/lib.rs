@@ -26,6 +26,14 @@ pub fn run_mcp() -> i32 {
     mcp::run()
 }
 
+/// The material the system draws behind the window, if any: the webview makes the
+/// sidebar translucent only when this says something is really there. Windows
+/// applies its own from the webview (it depends on the Windows version).
+#[tauri::command]
+fn window_material() -> Option<&'static str> {
+    cfg!(target_os = "macos").then_some("vibrancy")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -76,6 +84,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            window_material,
             servers::list_servers,
             servers::create_server,
             servers::update_server,

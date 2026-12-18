@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ChevronRight, Database, Folder, Loader2, X } from "lucide-react";
-import { AccountDot, Button, IconButton, Notice, Spinner, cx, inputClass } from "./ui";
+import { AccountDot, Button, DialogActions, IconButton, Notice, Spinner, cx, inputClass } from "./ui";
 import { api, errorMessage, type Account, type BucketList } from "../lib/api";
 import { bucketCache, listingCache, listingKey, type Listing, type Location } from "../lib/browseCache";
 import { count } from "../lib/format";
@@ -316,17 +316,19 @@ export default function DestinationPicker({
               )
             )}
           </div>
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            disabled={!!nameError || !at.bucket}
-            onClick={() => onPick({ ...at, prefix: finalPrefix })}
-          >
-            {verb} here
-          </Button>
+          <DialogActions>
+            <Button variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!!nameError || !at.bucket}
+              onClick={() => onPick({ ...at, prefix: finalPrefix })}
+            >
+              {verb} here
+            </Button>
+          </DialogActions>
         </div>
       </div>
     </div>,

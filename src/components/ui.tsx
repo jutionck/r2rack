@@ -1,7 +1,16 @@
 // Shared primitives. Pages compose these instead of re-typing class strings.
 // Rules live in docs/DESIGN.md.
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import {
+  Children,
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Check, ChevronsUpDown, CircleAlert, CircleCheck, Info, Loader2, X } from "lucide-react";
+import { platform } from "../lib/native";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -41,7 +50,7 @@ export function Button({
         "inline-flex shrink-0 items-center justify-center gap-1.5 font-medium whitespace-nowrap",
         "transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
         "disabled:pointer-events-none disabled:opacity-50",
-        size === "md" ? "h-7 rounded-md px-3 text-sm" : "h-6 rounded-md px-2 text-xs",
+        size === "md" ? "h-control rounded-md px-3 text-sm" : "h-6 rounded-md px-2 text-xs",
         VARIANT[variant],
         className,
       )}
@@ -49,6 +58,19 @@ export function Button({
       {loading ? <Loader2 size={size === "md" ? 16 : 14} className="animate-spin" /> : icon}
       {children}
     </button>
+  );
+}
+
+/**
+ * The buttons that close a dialog. Write them Cancel first and the main action
+ * last; Windows shows the main action first, so they are flipped there.
+ */
+export function DialogActions({ className, children }: { className?: string; children: ReactNode }) {
+  const items = Children.toArray(children);
+  return (
+    <div className={cx("flex shrink-0 justify-end gap-2", className)}>
+      {platform === "windows" ? items.reverse() : items}
+    </div>
   );
 }
 
@@ -67,7 +89,7 @@ export function IconButton({
       className={cx(
         "inline-flex shrink-0 items-center justify-center text-fg-3 transition-colors duration-150 ease-out",
         "hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-40",
-        size === "md" ? "h-7 w-7 rounded-md" : "h-6 w-6 rounded-md",
+        size === "md" ? "h-control w-control rounded-md" : "h-6 w-6 rounded-md",
         className,
       )}
     >
@@ -208,7 +230,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 export const pageWidth = "w-full max-w-6xl";
 
 export const inputClass =
-  "h-7 w-full rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg outline-none select-text " +
+  "h-control w-full rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg outline-none select-text " +
   "placeholder:text-fg-3 transition-[border-color,box-shadow] duration-150 ease-out " +
   "focus:border-brand-ink focus:ring-3 focus:ring-brand/20";
 
@@ -329,7 +351,7 @@ export function Select({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(i)}
                 className={cx(
-                  "flex h-7 items-center gap-2 rounded-md px-2 text-sm",
+                  "flex h-control items-center gap-2 rounded-md px-2 text-sm",
                   i === active && "bg-raised",
                 )}
               >

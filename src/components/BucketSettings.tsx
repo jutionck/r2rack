@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 // A bucket's CORS rules and lifecycle rules. Each tab saves on its own.
 import { useEffect, useState } from "react";
 import { Lock, Plus, Trash2, X } from "lucide-react";
-import { AccountDot, Button, IconButton, Notice, Spinner, cx, inputClass } from "./ui";
+import { AccountDot, Button, DialogActions, IconButton, Notice, Spinner, cx, inputClass } from "./ui";
 import { api, errorMessage, type Account, type CorsRule, type LifecycleRule } from "../lib/api";
 
 const METHODS = ["GET", "PUT", "POST", "DELETE", "HEAD"];
@@ -320,14 +320,14 @@ export default function BucketSettings({
               {msg.text}
             </span>
           )}
-          <div className="ml-auto flex gap-2">
+          <DialogActions className="ml-auto">
             <Button variant="ghost" onClick={onClose} disabled={busy}>
               {dirty ? "Discard" : "Close"}
             </Button>
             <Button variant="primary" onClick={save} loading={busy} disabled={!dirty}>
               Save {tab === "cors" ? "CORS" : "lifecycle"}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       </div>
     </div>,

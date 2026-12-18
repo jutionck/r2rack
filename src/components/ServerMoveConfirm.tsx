@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
-import { Button } from "./ui";
+import { Button, DialogActions } from "./ui";
 import type { PlanSummary } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 
@@ -67,7 +67,7 @@ export default function ServerMoveConfirm({
             {count(plan.rejectedCount, "file")} can't be moved and will stay: {plan.rejected[0]}
           </p>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
@@ -79,7 +79,7 @@ export default function ServerMoveConfirm({
           <Button variant="danger" onClick={() => onMove(true)} loading={busy}>
             {conflicts > 0 ? "Replace and move" : "Move"}
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </div>,
     document.body,

@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
-import { Button } from "./ui";
+import { Button, DialogActions } from "./ui";
 import type { PlanSummary } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 
@@ -70,14 +70,14 @@ export default function DeleteConfirm({
             {names.length > SHOWN && <li className="text-fg-3">and {count(names.length - SHOWN, "more item")}</li>}
           </ul>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
           <Button variant="danger" onClick={onDelete} loading={busy}>
             Delete
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </div>,
     document.body,

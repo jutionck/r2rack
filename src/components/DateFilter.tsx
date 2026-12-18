@@ -30,7 +30,7 @@ export default function DateFilter({
           aria-haspopup="dialog"
           title={active ? `Modified: ${describe(value)}` : "Filter by date modified"}
           className={cx(
-            "flex h-7 items-center gap-1.5 border px-2 text-sm whitespace-nowrap transition-colors duration-150 ease-out",
+            "flex h-control items-center gap-1.5 border px-2 text-sm whitespace-nowrap transition-colors duration-150 ease-out",
             active
               ? "rounded-l-md border-brand-ink/40 bg-brand-soft text-fg"
               : "rounded-md border-line-strong bg-surface text-fg-2 hover:bg-raised hover:text-fg",
@@ -47,7 +47,7 @@ export default function DateFilter({
           <button
             onClick={() => onChange(null)}
             aria-label="Clear date filter"
-            className="flex h-7 items-center rounded-r-md border border-l-0 border-brand-ink/40 bg-brand-soft px-1.5 text-fg-2 hover:text-fg"
+            className="flex h-control items-center rounded-r-md border border-l-0 border-brand-ink/40 bg-brand-soft px-1.5 text-fg-2 hover:text-fg"
           >
             <X size={14} />
           </button>

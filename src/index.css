@@ -28,6 +28,7 @@
 
   /* Shell (dark graphite sidebar). Only used by the Sidebar. */
   --color-shell: #141415;
+  --color-shell-fill: var(--color-shell); /* the sidebar's background; translucent over a window material */
   --color-shell-raised: #232325;
   --color-shell-line: rgb(255 255 255 / 0.08);
   --color-shell-fg: #ededed;
@@ -52,6 +53,9 @@
   --color-danger: #dc2626;
   --color-danger-ink: #b91c1c;
   --color-danger-soft: #fef2f2;
+
+  /* Height of buttons and inputs. 28 on macOS, 32 on Windows and Linux (below). */
+  --spacing-control: 1.75rem;
 
   /* Motion: one curve. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -90,6 +94,43 @@
   /* The sidebar steps one shade below the canvas. */
   --color-shell: #0e0e0f;
   --color-shell-raised: #232325;
+}
+
+/* Platforms: each system gets its own face, corners, control height and
+   scrollbars. Set by src/lib/native.ts via <html data-platform>. macOS is the
+   base above. Components never branch on the platform for looks; they use the
+   tokens (see docs/DESIGN.md -> Platforms). */
+:root[data-platform="windows"] {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  /* Windows 11 geometry: 4 on controls, 8 on surfaces that float or group. */
+  --radius-md: 0.25rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
+  --spacing-control: 2rem;
+}
+
+/* WebView2 draws the wide classic scrollbar; keep it thin and themed. */
+:root[data-platform="windows"] * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-fg) 28%, transparent) transparent;
+}
+
+:root[data-platform="linux"] {
+  --font-sans: system-ui, ui-sans-serif, Cantarell, "Noto Sans", Ubuntu, sans-serif;
+  --font-mono: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --spacing-control: 2rem;
+}
+
+/* Window material (vibrancy on macOS, Mica on Windows 11): the page stops
+   painting behind the sidebar, and the sidebar becomes a dark tint over the
+   system's backdrop. Set by src/lib/native.ts only when the backdrop exists. */
+:root[data-material] body {
+  background-color: transparent;
+}
+:root[data-material] {
+  --color-shell-fill: color-mix(in srgb, var(--color-shell) 62%, transparent);
 }
 
 html,
@@ -135,7 +176,7 @@ a {
 :where(button, a, select, [tabindex], input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--color-brand-ink);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 
 /* Checkboxes are drawn here: the native one is ~13px in WebKit and ignores the theme. */

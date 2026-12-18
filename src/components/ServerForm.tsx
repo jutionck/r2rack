@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, FolderOpen, X } from "lucide-react";
 import { api, errorMessage, type Server, type ServerAuth, type ServerInput, type ServerTest } from "../lib/api";
 import { ACCOUNT_COLORS } from "./AccountForm";
-import { Button, Field, IconButton, Notice, inputClass } from "./ui";
+import { Button, DialogActions, Field, IconButton, Notice, inputClass } from "./ui";
 
 const AUTHS: { value: ServerAuth; label: string }[] = [
   { value: "key", label: "Key file" },
@@ -337,14 +337,14 @@ export default function ServerForm({
           <Button type="button" onClick={() => runTest()} loading={testing} disabled={saving}>
             Test connection
           </Button>
-          <div className="flex gap-2">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
               Save
             </Button>
-          </div>
+          </DialogActions>
         </div>
       </form>
     </div>,

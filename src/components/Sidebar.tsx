@@ -64,7 +64,7 @@ export default function Sidebar() {
   const netDot = { online: "bg-ok", offline: "bg-danger", unstable: "bg-brand" }[net];
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col bg-shell text-shell-fg">
+    <aside className="flex w-60 shrink-0 flex-col bg-shell-fill text-shell-fg">
       {/* On macOS the traffic lights sit at the left of this row; the logo moves past them. */}
       <div
         data-tauri-drag-region

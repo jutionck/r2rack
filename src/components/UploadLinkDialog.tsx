@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, Notice, Select, inputClass } from "./ui";
+import { Button, DialogActions, Notice, Select, inputClass } from "./ui";
 import { api, errorMessage, type UploadLink } from "../lib/api";
 
 const SPANS = [
@@ -191,7 +191,7 @@ export default function UploadLinkDialog({
           </Notice>
         )}
 
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
             {link ? "Done" : "Cancel"}
           </Button>
@@ -200,7 +200,7 @@ export default function UploadLinkDialog({
               Create link
             </Button>
           )}
-        </div>
+        </DialogActions>
       </form>
     </div>,
     document.body,

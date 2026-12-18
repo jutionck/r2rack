@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { api, errorMessage, type Account, type AccountInput, type TestResult } from "../lib/api";
 import TestResultNote from "./TestResultNote";
-import { Button, Field, IconButton, Notice, inputClass } from "./ui";
+import { Button, DialogActions, Field, IconButton, Notice, inputClass } from "./ui";
 
 export const ANALYTICS_TOKEN_DOCS =
   "https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/";
@@ -269,14 +269,14 @@ export default function AccountForm({
           <Button type="button" onClick={runTest} loading={testing} disabled={saving}>
             Test connection
           </Button>
-          <div className="flex gap-2">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={saving}>
               Save
             </Button>
-          </div>
+          </DialogActions>
         </div>
       </form>
     </div>,

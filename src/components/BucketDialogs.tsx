@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 // Create a bucket, and empty or delete one. Emptying runs as a normal delete job in
 // Transfers; deleting the bucket happens at the end of that job.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AccountDot, Button, Notice, Spinner, inputClass } from "./ui";
+import { AccountDot, Button, DialogActions, Notice, Spinner, inputClass } from "./ui";
 import { api, errorMessage, type Account, type Job, type PlanSummary } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 
@@ -100,14 +100,14 @@ export function NewBucketDialog({
             {error}
           </Notice>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button type="button" variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" loading={busy} disabled={!name || !!hint}>
             Create bucket
           </Button>
-        </div>
+        </DialogActions>
       </form>
     </Modal>
   );
@@ -221,14 +221,14 @@ export function BucketConfirm({
           </Notice>
         )}
 
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button variant="danger" onClick={go} loading={busy} disabled={!ready}>
             {deleting ? "Delete bucket" : `Delete ${count(plan?.files ?? 0, "file")}`}
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </Modal>
   );

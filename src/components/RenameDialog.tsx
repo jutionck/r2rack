@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Notice, inputClass } from "./ui";
+import { Button, DialogActions, Notice, inputClass } from "./ui";
 import { api, errorMessage, type Job, type PlanSummary } from "../lib/api";
 import { count, formatBytes } from "../lib/format";
 
@@ -120,14 +120,14 @@ export default function RenameDialog({
             {error}
           </Notice>
         )}
-        <div className="mt-6 flex justify-end gap-2">
+        <DialogActions className="mt-6">
           <Button type="button" variant="ghost" onClick={cancel} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" loading={busy} disabled={unchanged}>
             {plan ? `Rename ${count(plan.files, "file")}` : "Rename"}
           </Button>
-        </div>
+        </DialogActions>
       </form>
     </div>,
     document.body,

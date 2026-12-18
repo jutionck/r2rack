@@ -14,7 +14,7 @@ export default function App() {
   return (
     <div className="flex h-full">
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-canvas">
         <NetworkBanner />
         <UpdateBanner />
         {/* One short fade per page change; nothing else animates on load. */}

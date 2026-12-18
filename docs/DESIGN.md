@@ -4,7 +4,7 @@ The source of truth for how r2rack looks and reads. Tokens live in `src/index.cs
 
 - [Direction](#direction)
 - Foundations: [Color](#color) · [Type](#type) · [Spacing and size](#spacing-and-size) · [Radius](#radius) · [Icons](#icons) · [Elevation](#elevation) · [Motion](#motion) · [Layers](#layers-z-index)
-- App: [Native behavior](#native-behavior) · [Themes](#themes) · [Layout and responsiveness](#layout-and-responsiveness) · [Components](#components) · [Connection status](#connection-status)
+- App: [Native behavior](#native-behavior) · [Platforms](#platforms) · [Themes](#themes) · [Layout and responsiveness](#layout-and-responsiveness) · [Components](#components) · [Connection status](#connection-status)
 - Writing: [Copy](#copy-english)
 - [Checklist for new UI](#checklist-for-new-ui)
 - [Website](#website)
@@ -89,7 +89,7 @@ Use `*-soft` for the background, `*-ink` for text on it, and the plain token for
 
 ## Type
 
-**Families:** the system UI font (SF Pro on macOS, Segoe UI on Windows), so the app feels native. Use the system mono (`font-mono`) for IDs, keys, ETags, paths and counts.
+**Families:** the system UI font (SF Pro on macOS, Segoe UI Variable on Windows, the desktop's own font on Linux), so the app feels native; see [Platforms](#platforms). Use the system mono (`font-mono`) for IDs, keys, ETags, paths and counts.
 
 **Scale** (`@theme` overrides Tailwind's defaults):
 
@@ -128,7 +128,8 @@ Everything sits on a 4px grid. Arbitrary values (`mt-[13px]`, `text-[11px]`) are
 | Page content | `pageWidth` from `ui.tsx` (`w-full max-w-6xl`, left-aligned) + `p-8` on every page except the Browser; Dashboard sections `space-y-8`, other pages `space-y-4` |
 | Forms inside a full-width card | `max-w-2xl`, so fields keep a readable width |
 | Progress bars in transfer items | `max-w-md` (448px), in Transfers rows and the Migrate job card |
-| Nav rows, tree rows, buttons, inputs | 28px (`h-7`), desktop density |
+| Nav and tree rows | 32px (`h-8`) |
+| Buttons, inputs, select options | `h-control`: 28px on macOS, 32px on Windows and Linux (see [Platforms](#platforms)). Never `h-7` for a control |
 | Small buttons | 24px (`h-6`) |
 | List rows | 32px (`ROW_HEIGHT`) |
 | Cards | `p-5`; list items `px-5 py-4` |
@@ -147,6 +148,8 @@ Spacing inside a group is smaller than spacing between groups. For example, a la
 | Dots | `rounded-full` |
 
 Nested radius: inner = outer − padding, never below 4. A `rounded-xl` menu with `p-1` holds `rounded-lg` items.
+
+These are the macOS and Linux values. Windows maps the same classes to 4 (`md`, `lg`) and 8 (`xl`, `2xl`); see [Platforms](#platforms). Always use the classes, never a pixel radius.
 
 ## Icons
 
@@ -221,6 +224,28 @@ Right-click menus are native (`Menu` from `@tauri-apps/api/menu`), never drawn b
 
 Copy actions write through the clipboard plugin and confirm with a notice (`Link copied, works for 1 day`).
 
+## Platforms
+
+One design that follows each system's habits, not three designs. `src/lib/native.ts` detects the system from the user agent and sets `<html data-platform="macos|windows|linux">` before the first render; `src/index.css` overrides tokens per platform. The layout, the colors, the dark sidebar and the orange accent are the same everywhere.
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| UI font | SF Pro (system) | Segoe UI Variable Text, then Segoe UI | The desktop's font (`system-ui`), then Cantarell, Noto Sans, Ubuntu |
+| Mono font | SF Mono | Cascadia Mono, then Consolas | The desktop's mono, then DejaVu Sans Mono |
+| Control height (`h-control`) | 28 | 32 | 32 |
+| Radius `md` / `lg` / `xl` / `2xl` | 6 / 8 / 12 / 16 | 4 / 4 / 8 / 8 | 6 / 8 / 12 / 16 |
+| Scrollbars | System overlay | Thin, themed (`scrollbar-width: thin`) | System |
+| Dialog buttons | Cancel, then the main action | The main action, then Cancel | Cancel, then the main action |
+| Title bar | Overlay with traffic lights | System | System |
+| Window material | Vibrancy (dark HUD material) behind the sidebar | Dark Mica behind the sidebar on Windows 11; none on Windows 10 | None |
+
+**Rules:**
+- Looks change through tokens only. A component never checks the platform to pick a class; if a system needs a different value, add or override a token in the platform block of `src/index.css`.
+- Behavior that differs (button order, and later shortcut labels) lives in one primitive, not in each screen. Dialog buttons go inside `DialogActions`, written Cancel first and the main action last; it flips them on Windows, so the tab order matches what is shown.
+- `isMac` is the real system and only decides window chrome. `platform` is the look, and in development it can be overridden to preview another system: run `localStorage.setItem("r2rack-platform", "windows")` in the dev tools and reload (`removeItem` to undo). Release builds ignore it.
+- **Window material:** where the system can draw a backdrop behind the window, only the sidebar shows it. The window is transparent (`tauri.macos.conf.json`, `tauri.windows.conf.json`), `initMaterial` in `native.ts` sets `<html data-material="vibrancy|mica">` once the backdrop is really there, and then the body stops painting and `--color-shell-fill` (the sidebar's background, `bg-shell-fill`) becomes a 62% tint of `shell`. Both materials are the dark ones, in the light theme too, so sidebar text keeps its contrast. `main` paints `canvas` itself; a new full-window surface outside `main` must paint its own background. Without `data-material` (Windows 10, Linux, a browser mock) everything is solid as before. Use `bg-shell-fill` only for the sidebar's background; `shell` stays the solid color.
+- Fonts can only be checked on the real system: a preview on another one falls back to its own font.
+
 ## Themes
 
 - The theme preference is **Match system** (default), **Light** or **Dark**, switched under **Appearance** in the sidebar footer.
@@ -250,15 +275,16 @@ Copy actions write through the clipboard plugin and confirm with a notice (`Link
 
 | Component | Notes |
 |---|---|
-| `Button` | Variants `primary` (near-black, the main action, one per view), `secondary` (default), `ghost` (tertiary, in-row actions), `danger` (confirming a delete only). Sizes `md` (32) and `sm` (28). `loading` swaps the icon for a spinner and disables the button |
-| `IconButton` | Icon-only, 32 or 24. Always pass `label` |
+| `Button` | Variants `primary` (near-black, the main action, one per view), `secondary` (default), `ghost` (tertiary, in-row actions), `danger` (confirming a delete only). Sizes `md` (`h-control`) and `sm` (24). `loading` swaps the icon for a spinner and disables the button |
+| `IconButton` | Icon-only, `h-control` square or 24. Always pass `label` |
+| `DialogActions` | The row of buttons that closes a dialog. Children in the order Cancel, optional second choice, main action; shown reversed on Windows (see [Platforms](#platforms)) |
 | `AccountDot` | The signature. 8px dot with an inset hairline so light colors stay visible. Use it inline: tree, breadcrumb, Transfers rows |
 | `AccountAvatar` | Initials on a 12% tint of the account color. Use it where the account is the subject: Dashboard cards, Accounts list |
 | `Notice` | Inline message, tones `info`, `ok`, `error`. Keeps line breaks (multi-line backend errors). Optional `action` and `onClose` |
 | `ProgressBar` | `value` 0..1 or `indeterminate`; tones `brand`, `ok`, `danger`, `idle` |
 | `Spinner` | Loader with an optional label (no trailing "…") |
 | `EmptyState` | Dashed box with a title and one sentence that says what to do next, with a link to where to do it |
-| `Field` + `inputClass` | Label 12px `fg-2`, input 32px, hint 12px `fg-3` |
+| `Field` + `inputClass` | Label 12px `fg-2`, input `h-control`, hint 12px `fg-3` |
 | `Select` | Use it instead of a native `<select>`, whose popup ignores the app theme. A button styled like an input (value, optional leading icon or account dot, `ChevronsUpDown`) that opens a menu-style list (z 50 over a z 40 click-outside layer) with a check on the chosen option, arrow keys, Home/End, Enter and Escape, scrolling past 8 options. Don't wrap it in `Field`: a `<label>` around the list re-opens it on every click, so put the label text in a `span` above it |
 
 **Checkboxes** are drawn in `index.css`, because the native WebKit one is about 13px and ignores the theme: 16px, 4px radius, a 1.5px border at 32% of `fg` (56% on hover), checked = `fg` fill with a check mark in the surface color (`--check-mark` per theme). Use a plain `<input type="checkbox">`; don't restyle it per component.
@@ -379,6 +405,7 @@ UI copy is English, in a plain, practical register, so the app works for anyone.
 - [ ] Hover, focus-visible and disabled states present
 - [ ] Copy follows the rules above (sentence case, no trailing periods on short strings, no "!")
 - [ ] Checked at 900, 1000 and 1440 window widths, in both light and dark themes
+- [ ] Controls use `h-control`, dialog buttons sit in `DialogActions`, and the screen was checked with `data-platform` set to `windows` (see [Platforms](#platforms))
 - [ ] A new page uses `PageHeader` (drag region) and no tagline
 - [ ] The account dot appears wherever an account is named
 
